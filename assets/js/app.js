@@ -215,11 +215,11 @@
 
   function getVipDiscountPercent(totalDeposited) {
     const total = Number(totalDeposited || 0);
-    if (total >= 2000000) return 10;
-    if (total >= 1500000) return 8;
-    if (total >= 1000000) return 6;
-    if (total >= 500000) return 4;
-    if (total >= 100000) return 2;
+    if (total >= 2000000) return 2;
+    if (total >= 1500000) return 1.5;
+    if (total >= 1000000) return 1.5;
+    if (total >= 500000) return 1;
+    if (total >= 100000) return 0.5;
     return 0;
   }
 
