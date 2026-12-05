@@ -4,8 +4,6 @@
   const DB_KEY = 'cun_store_db_v2';
   const SESSION_KEY = 'cun_store_session_v2';
   const THEME_KEY = 'cun_store_theme_v1';
-  const IDB_NAME = 'CunStoreBackupDB';
-  const IDB_STORE = 'state';
 
   const defaultDb = () => ({
     users: {},
@@ -27,41 +25,20 @@
       const raw = localStorage.getItem(DB_KEY);
       const parsed = safeParse(raw, null);
       if (parsed && typeof parsed === 'object' && parsed.users) {
-        if (!Array.isArray(parsed.appliedAdjustments)) parsed.appliedAdjustments = [];
         return parsed;
       }
     } catch {
-      // Ignore storage errors
+      // Ignore
     }
     return defaultDb();
-  }
-
-  function mirrorToIndexedDB(db) {
-    try {
-      if (!window.indexedDB) return;
-      const req = indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const idb = req.result;
-        if (!idb.objectStoreNames.contains(IDB_STORE)) {
-          idb.createObjectStore(IDB_STORE);
-        }
-      };
-      req.onsuccess = () => {
-        const tx = req.result.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(db, 'main');
-      };
-    } catch {
-      // Optional backup
-    }
   }
 
   function saveDb(db) {
     try {
       localStorage.setItem(DB_KEY, JSON.stringify(db));
     } catch {
-      // Ignore quota errors
+      // Ignore
     }
-    mirrorToIndexedDB(db);
   }
 
   function getSessionUsername() {
@@ -175,7 +152,6 @@
     }
   }
 
-  // Theme Management (Light / Dark)
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     try {
@@ -199,11 +175,13 @@
     applyTheme(saved);
   }
 
-  // VIP Rank Calculation
   function getUserTotalDeposited(username) {
+    if (state.currentUser && state.currentUser.username === username && typeof state.currentUser.totalDeposited === 'number') {
+      return state.currentUser.totalDeposited;
+    }
     return state.db.deposits
       .filter((d) => d.username === username && d.status === 'Thành công')
-      .reduce((sum, d) => sum + d.amount, 0);
+      .reduce((sum, d) => sum + Math.max(0, Number(d.amount || 0)), 0);
   }
 
   function getUserRankInfo(username) {
@@ -220,7 +198,6 @@
     return { total, current, next };
   }
 
-  // App State
   const state = {
     db: loadDb(),
     currentUser: null,
@@ -257,10 +234,10 @@
     }
   }
 
-  // Sync live price overrides, giftcodes, and manual /congtien /trutien from Telegram Bot API
+  // Đồng bộ toàn bộ dữ liệu từ Supabase (User, Số dư, Lịch sử nạp, Đơn hàng, Giá, Giftcode)
   async function syncServerState() {
     try {
-      const uname = state.currentUser ? state.currentUser.username : '';
+      const uname = getSessionUsername();
       const url = `${window.STORE_CONFIG.apiEndpoint}?action=state${uname ? `&username=${encodeURIComponent(uname)}` : ''}`;
       const res = await fetch(url);
       if (!res.ok) return;
@@ -273,56 +250,32 @@
       if (data.giftcodes) {
         state.remoteGiftcodes = data.giftcodes;
       }
-      if (Array.isArray(data.adjustments) && state.currentUser) {
-        let changed = false;
-        data.adjustments.forEach((adj) => {
-          if (!state.db.appliedAdjustments.includes(adj.id)) {
-            state.db.appliedAdjustments.push(adj.id);
-            if (adj.type === 'add') {
-              state.currentUser.balance += adj.amount;
-              state.db.deposits.unshift({
-                txId: adj.id,
-                username: state.currentUser.username,
-                fullName: state.currentUser.fullName,
-                amount: adj.amount,
-                note: adj.note || 'Admin cộng tiền',
-                status: 'Thành công',
-                createdAt: adj.createdAt
-              });
-              showToast(`Admin vừa cộng +${formatVnd(adj.amount)} vào tài khoản!`, 'success');
-            } else if (adj.type === 'sub') {
-              state.currentUser.balance = Math.max(0, state.currentUser.balance - adj.amount);
-              state.db.deposits.unshift({
-                txId: adj.id,
-                username: state.currentUser.username,
-                fullName: state.currentUser.fullName,
-                amount: -adj.amount,
-                note: adj.note || 'Admin trừ tiền',
-                status: 'Thành công',
-                createdAt: adj.createdAt
-              });
-              showToast(`Tài khoản vừa được điều chỉnh -${formatVnd(adj.amount)}.`, 'warning');
-            }
-            state.db.users[state.currentUser.username] = state.currentUser;
-            changed = true;
-          }
-        });
-        if (changed) {
-          saveDb(state.db);
-          renderHeader();
-          if (state.activeView === 'profile') renderProfile();
+
+      if (uname && data.user) {
+        state.currentUser = data.user;
+        state.db.users[uname] = data.user;
+
+        if (Array.isArray(data.deposits)) {
+          const otherDeps = state.db.deposits.filter((d) => d.username !== uname);
+          state.db.deposits = [...data.deposits, ...otherDeps];
         }
+        if (Array.isArray(data.orders)) {
+          const otherOrds = state.db.orders.filter((o) => o.username !== uname);
+          state.db.orders = [...data.orders, ...otherOrds];
+        }
+        saveDb(state.db);
       }
 
+      renderHeader();
       renderFeaturedStrip();
       renderProducts();
       renderBuffSection();
+      if (state.activeView === 'profile') renderProfile();
     } catch {
-      // Static preview fallback: ignore if no backend
+      // Bỏ qua nếu mất mạng tạm thời
     }
   }
 
-  // Navigation
   function switchView(viewName) {
     state.activeView = viewName;
     document.querySelectorAll('.view-section').forEach((sec) => {
@@ -333,7 +286,10 @@
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    if (viewName === 'profile') renderProfile();
+    if (viewName === 'profile') {
+      syncServerState();
+      renderProfile();
+    }
     if (viewName === 'deposit') renderDepositView();
   }
 
@@ -505,7 +461,6 @@
     });
   }
 
-  // Buff MXH Section
   function renderBuffSection() {
     const tabsEl = document.getElementById('buffTabs');
     const gridEl = document.getElementById('buffGrid');
@@ -561,7 +516,6 @@
     });
   }
 
-  // Product Modal
   function openProductModal(productId, preselectedVariantId = null) {
     const product = window.PRODUCTS.find((p) => p.id === productId);
     if (!product) return;
@@ -675,10 +629,8 @@
     }
 
     const rankInfo = getUserRankInfo(state.currentUser.username);
-    state.currentUser.balance -= total;
-    state.db.users[state.currentUser.username] = state.currentUser;
-
     const orderId = 'CS' + Date.now().toString().slice(-7);
+    const createdAt = new Date().toLocaleString('vi-VN');
     const orderRecord = {
       orderId,
       username: state.currentUser.username,
@@ -690,28 +642,38 @@
       zalo,
       note,
       status: 'Đang xử lý - Chờ Admin giao',
-      createdAt: new Date().toLocaleString('vi-VN')
+      createdAt
     };
 
-    state.db.orders.unshift(orderRecord);
-    saveDb(state.db);
-    renderHeader();
-    closeProductModal();
-    fireConfetti();
-    showToast(`Đặt hàng thành công (${orderId})! Admin sẽ liên hệ Zalo ${zalo}.`, 'success');
-
     try {
-      await fetch(window.STORE_CONFIG.apiEndpoint, {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'order', ...orderRecord })
       });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Không thể đặt đơn hàng. Vui lòng thử lại.', 'error');
+        return;
+      }
+
+      if (data.user) {
+        state.currentUser = data.user;
+        state.db.users[state.currentUser.username] = data.user;
+      } else {
+        state.currentUser.balance -= total;
+      }
+      state.db.orders.unshift(orderRecord);
+      saveDb(state.db);
+      renderHeader();
+      closeProductModal();
+      fireConfetti();
+      showToast(`Đặt hàng thành công (${orderId})! Admin sẽ liên hệ Zalo ${zalo}.`, 'success');
     } catch {
-      // Ignore if offline preview
+      showToast('Lỗi kết nối máy chủ khi đặt hàng.', 'error');
     }
   }
 
-  // Buff MXH Modal
   function openBuffModal(platform, itemId) {
     const svc = window.BUFF_SERVICES.find((s) => s.platform === platform);
     const item = svc?.items.find((i) => i.id === itemId);
@@ -782,10 +744,8 @@
     }
 
     const rankInfo = getUserRankInfo(state.currentUser.username);
-    state.currentUser.balance -= total;
-    state.db.users[state.currentUser.username] = state.currentUser;
-
     const orderId = 'BF' + Date.now().toString().slice(-7);
+    const createdAt = new Date().toLocaleString('vi-VN');
     const orderRecord = {
       orderId,
       username: state.currentUser.username,
@@ -797,28 +757,39 @@
       zalo,
       targetLink,
       status: 'Đang chạy Buff',
-      createdAt: new Date().toLocaleString('vi-VN')
+      createdAt
     };
 
-    state.db.orders.unshift(orderRecord);
-    saveDb(state.db);
-    renderHeader();
-    closeBuffModal();
-    fireConfetti();
-    showToast(`Đã lên đơn Buff (${orderId}) thành công!`, 'success');
-
     try {
-      await fetch(window.STORE_CONFIG.apiEndpoint, {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'order', ...orderRecord })
       });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Không thể lên đơn Buff.', 'error');
+        return;
+      }
+
+      if (data.user) {
+        state.currentUser = data.user;
+        state.db.users[state.currentUser.username] = data.user;
+      } else {
+        state.currentUser.balance -= total;
+      }
+      state.db.orders.unshift(orderRecord);
+      saveDb(state.db);
+      renderHeader();
+      closeBuffModal();
+      fireConfetti();
+      showToast(`Đã lên đơn Buff (${orderId}) thành công!`, 'success');
     } catch {
-      // Ignore
+      showToast('Lỗi kết nối máy chủ khi lên đơn Buff.', 'error');
     }
   }
 
-  // Auth System
+  // Auth System (Lưu & Xác thực trực tiếp trên Supabase)
   function openAuthModal(tab = 'login') {
     switchAuthTab(tab);
     document.getElementById('authModal').classList.add('open');
@@ -863,33 +834,37 @@
       showToast('Mật khẩu xác nhận không khớp.', 'error');
       return;
     }
-    if (state.db.users[usernameRaw]) {
-      showToast('Tên đăng nhập đã tồn tại.', 'error');
-      return;
-    }
-    if (Object.values(state.db.users).some((u) => u.phone === phone)) {
-      showToast('Số điện thoại này đã được sử dụng.', 'error');
-      return;
-    }
 
     const passwordHash = await hashPassword(password);
-    state.db.users[usernameRaw] = {
-      username: usernameRaw,
-      fullName,
-      phone,
-      passwordHash,
-      balance: 0,
-      usedGiftcodes: [],
-      createdAt: new Date().toLocaleString('vi-VN')
-    };
+    try {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'register',
+          username: usernameRaw,
+          fullName,
+          phone,
+          passwordHash
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Đăng ký thất bại.', 'error');
+        return;
+      }
 
-    saveDb(state.db);
-    setSessionUsername(usernameRaw, true);
-    syncCurrentUser();
-    renderHeader();
-    closeAuthModal();
-    fireConfetti();
-    showToast(`Đăng ký thành công! Chào mừng ${fullName} đến với Cún Store.`, 'success');
+      state.db.users[usernameRaw] = data.user;
+      saveDb(state.db);
+      setSessionUsername(usernameRaw, true);
+      syncCurrentUser();
+      renderHeader();
+      closeAuthModal();
+      fireConfetti();
+      showToast(`Đăng ký thành công! Chào mừng ${fullName} đến với Cún Store.`, 'success');
+    } catch {
+      showToast('Lỗi kết nối máy chủ khi đăng ký.', 'error');
+    }
   }
 
   async function handleLogin(e) {
@@ -898,29 +873,36 @@
     const password = document.getElementById('loginPassword').value;
     const remember = document.getElementById('loginRemember').checked;
 
-    const user =
-      state.db.users[identifier] ||
-      Object.values(state.db.users).find((u) => u.phone === identifier);
-
-    if (!user) {
-      showToast('Tài khoản không tồn tại.', 'error');
-      return;
-    }
-
     const passwordHash = await hashPassword(password);
-    if (user.passwordHash !== passwordHash) {
-      showToast('Mật khẩu không chính xác.', 'error');
-      return;
-    }
+    try {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'login',
+          identifier,
+          passwordHash
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Đăng nhập thất bại.', 'error');
+        return;
+      }
 
-    setSessionUsername(user.username, remember);
-    syncCurrentUser();
-    renderHeader();
-    closeAuthModal();
-    syncServerState();
-    showToast(`Xin chào ${user.fullName}!`, 'success');
-    if (state.activeView === 'profile') renderProfile();
-    if (state.activeView === 'deposit') renderDepositView();
+      state.db.users[data.user.username] = data.user;
+      saveDb(state.db);
+      setSessionUsername(data.user.username, remember);
+      syncCurrentUser();
+      renderHeader();
+      closeAuthModal();
+      await syncServerState();
+      showToast(`Xin chào ${data.user.fullName}!`, 'success');
+      if (state.activeView === 'profile') renderProfile();
+      if (state.activeView === 'deposit') renderDepositView();
+    } catch {
+      showToast('Lỗi kết nối máy chủ khi đăng nhập.', 'error');
+    }
   }
 
   function handleLogout() {
@@ -931,7 +913,7 @@
     switchView('home');
   }
 
-  // Deposit Flow (Real Telegram Bot Approval — NO Demo button)
+  // Deposit Flow
   function generateTransferNote() {
     const uname = state.currentUser ? state.currentUser.username.toUpperCase() : 'KHACH';
     const rand = Math.floor(1000 + Math.random() * 9000);
@@ -996,35 +978,21 @@
     state.waitInterval = null;
   }
 
-  function approveDeposit(txId) {
-    const tx = state.db.deposits.find((d) => d.txId === txId);
-    if (!tx || tx.status !== 'Chờ duyệt') return;
-
-    tx.status = 'Thành công';
-    const user = state.db.users[tx.username];
-    if (user) {
-      user.balance += tx.amount;
-      state.db.users[tx.username] = user;
-    }
-    saveDb(state.db);
-    syncCurrentUser();
-    renderHeader();
-
+  async function approveDeposit(txId) {
+    const amount = state.activePendingTx?.amount || 0;
     stopPolling();
     state.activePendingTx = null;
     renderWaitingBox();
+    await syncServerState();
     fireConfetti();
-    showToast(`Admin đã duyệt! +${formatVnd(tx.amount)} đã cộng vào tài khoản.`, 'success');
+    showToast(`Admin đã duyệt! +${formatVnd(amount)} đã cộng vào tài khoản.`, 'success');
   }
 
-  function rejectDeposit(txId) {
-    const tx = state.db.deposits.find((d) => d.txId === txId);
-    if (!tx || tx.status !== 'Chờ duyệt') return;
-    tx.status = 'Từ chối';
-    saveDb(state.db);
+  async function rejectDeposit(txId) {
     stopPolling();
     state.activePendingTx = null;
     renderWaitingBox();
+    await syncServerState();
     showToast('Yêu cầu nạp tiền đã bị Admin từ chối.', 'error');
   }
 
@@ -1092,10 +1060,10 @@
           }
         }, 3500);
       } else {
-        serverBadge.textContent = 'Chưa kết nối được API Bot Telegram (Hãy deploy lên Vercel và cấu hình biến môi trường TELEGRAM_BOT_TOKEN).';
+        serverBadge.textContent = data.error || 'Chưa kết nối được API Bot Telegram.';
       }
     } catch {
-      serverBadge.textContent = 'Chưa kết nối được API Bot Telegram (Hãy deploy lên Vercel và cấu hình biến môi trường TELEGRAM_BOT_TOKEN).';
+      serverBadge.textContent = 'Chưa kết nối được API Bot Telegram.';
     }
 
     showToast('Đã tạo yêu cầu nạp tiền. Đang chờ Admin duyệt qua Telegram.', 'info');
@@ -1128,7 +1096,6 @@
     document.getElementById('profTotalDeposited').textContent = formatVnd(rankInfo.total);
     document.getElementById('profOrderCount').textContent = String(userOrders.length);
 
-    // VIP Progress & Gift claim
     document.getElementById('vipPerkText').textContent = rankInfo.current.perk;
     const giftBtn = document.getElementById('vipGiftClaimBtn');
     giftBtn.style.display = rankInfo.total >= 500000 ? 'inline-flex' : 'none';
@@ -1145,7 +1112,6 @@
       nextLabel.textContent = 'Bạn đã đạt cấp bậc VIP cao nhất (VIP 5)!';
     }
 
-    // Deposit History
     const depBody = document.getElementById('depositHistoryBody');
     if (userDeposits.length === 0) {
       depBody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);text-align:center">Chưa có giao dịch nạp tiền nào.</td></tr>';
@@ -1171,7 +1137,6 @@
         .join('');
     }
 
-    // Order History
     const ordBody = document.getElementById('orderHistoryBody');
     if (userOrders.length === 0) {
       ordBody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center">Bạn chưa có đơn hàng nào.</td></tr>';
@@ -1192,7 +1157,7 @@
     }
   }
 
-  function handleRedeemGiftcode(e) {
+  async function handleRedeemGiftcode(e) {
     e.preventDefault();
     if (!state.currentUser) return;
     const input = document.getElementById('giftcodeInput');
@@ -1203,42 +1168,30 @@
       return;
     }
 
-    const allGiftcodes = { ...window.GIFTCODES, ...state.remoteGiftcodes };
-    const gift = allGiftcodes[code];
-    if (!gift || gift.active === false) {
-      showToast('Hiện không có Giftcode này hoặc mã đã hết hạn.', 'error');
-      return;
+    try {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'redeem_giftcode',
+          username: state.currentUser.username,
+          code
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Áp dụng Giftcode thất bại.', 'error');
+        return;
+      }
+
+      input.value = '';
+      await syncServerState();
+      renderProfile();
+      fireConfetti();
+      showToast(`Áp dụng Giftcode thành công! +${formatVnd(data.amount)}`, 'success');
+    } catch {
+      showToast('Lỗi kết nối máy chủ khi nhập Giftcode.', 'error');
     }
-
-    if (!Array.isArray(state.currentUser.usedGiftcodes)) {
-      state.currentUser.usedGiftcodes = [];
-    }
-
-    if (state.currentUser.usedGiftcodes.includes(code)) {
-      showToast('Bạn đã sử dụng Giftcode này rồi.', 'warning');
-      return;
-    }
-
-    state.currentUser.usedGiftcodes.push(code);
-    state.currentUser.balance += Number(gift.amount);
-    state.db.users[state.currentUser.username] = state.currentUser;
-
-    state.db.deposits.unshift({
-      txId: 'GC' + Date.now().toString().slice(-6),
-      username: state.currentUser.username,
-      fullName: state.currentUser.fullName,
-      amount: Number(gift.amount),
-      note: `GIFTCODE ${code}`,
-      status: 'Thành công',
-      createdAt: new Date().toLocaleString('vi-VN')
-    });
-
-    saveDb(state.db);
-    input.value = '';
-    renderHeader();
-    renderProfile();
-    fireConfetti();
-    showToast(`Áp dụng Giftcode thành công! +${formatVnd(gift.amount)}`, 'success');
   }
 
   function exportBackup() {
@@ -1281,18 +1234,15 @@
     renderBuffSection();
     syncServerState();
 
-    // Theme toggle
     document.getElementById('themeToggleBtn').addEventListener('click', () => {
       const current = document.documentElement.getAttribute('data-theme') || 'dark';
       applyTheme(current === 'dark' ? 'light' : 'dark');
     });
 
-    // Navigation
     document.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.nav));
     });
 
-    // Search & Sort
     document.getElementById('searchInput').addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       renderProducts();
@@ -1304,7 +1254,6 @@
       renderProducts();
     });
 
-    // Product Modal
     document.getElementById('closeProductModal').addEventListener('click', closeProductModal);
     document.getElementById('orderQty').addEventListener('input', updateOrderSummary);
     document.getElementById('orderForm').addEventListener('submit', handleConfirmOrder);
@@ -1312,7 +1261,6 @@
       if (e.target.id === 'productModal') closeProductModal();
     });
 
-    // Buff Modal
     document.getElementById('closeBuffModal').addEventListener('click', closeBuffModal);
     document.getElementById('buffQty').addEventListener('input', updateBuffSummary);
     document.getElementById('buffForm').addEventListener('submit', handleConfirmBuff);
@@ -1320,7 +1268,6 @@
       if (e.target.id === 'buffModal') closeBuffModal();
     });
 
-    // Auth Modal
     document.getElementById('closeAuthModal').addEventListener('click', closeAuthModal);
     document.getElementById('authTabLogin').addEventListener('click', () => switchAuthTab('login'));
     document.getElementById('authTabRegister').addEventListener('click', () => switchAuthTab('register'));
@@ -1333,7 +1280,6 @@
     document.getElementById('depositOpenLoginBtn').addEventListener('click', () => openAuthModal('login'));
     document.getElementById('profileOpenLoginBtn').addEventListener('click', () => openAuthModal('login'));
 
-    // Deposit
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = parseInt(btn.dataset.preset, 10);
@@ -1358,7 +1304,6 @@
       renderWaitingBox();
     });
 
-    // Profile
     document.getElementById('logoutBtn').addEventListener('click', handleLogout);
     document.getElementById('quickCskhBtn').addEventListener('click', () => switchView('cskh'));
     document.getElementById('giftcodeForm').addEventListener('submit', handleRedeemGiftcode);
@@ -1368,7 +1313,6 @@
       e.target.value = '';
     });
 
-    // CSKH
     document.getElementById('copyZaloSupportBtn').addEventListener('click', () =>
       copyText(window.STORE_CONFIG.zaloPhone, 'Zalo Admin')
     );
