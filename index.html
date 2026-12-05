@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cún Store — Tài khoản chính chủ &amp; Buff tương tác MXH</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand" data-nav="home">
+        <div class="brand-mark">CS</div>
+        <div class="brand-text">
+          <span class="brand-name">Cún Store</span>
+          <span class="brand-sub">Tài khoản chính chủ &amp; Buff MXH</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-btn active" data-nav="home">Trang chủ</button>
+        <button type="button" class="nav-btn" data-nav="deposit">Nạp tiền</button>
+        <button type="button" class="nav-btn" data-nav="profile">Tôi</button>
+        <button type="button" class="nav-btn" data-nav="cskh">CSKH</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="themeToggleBtn" class="theme-btn">Chế độ Sáng</button>
+        <span id="headerRankPill" class="rank-pill" style="display:none">Tập sự</span>
+        <div id="headerBalancePill" class="balance-pill" style="display:none" data-nav="deposit" title="Nhấn để nạp tiền">
+          <span>Số dư:</span>
+          <span id="headerBalanceVal">0đ</span>
+        </div>
+        <button type="button" id="headerAuthBtn" class="btn btn-primary btn-sm">Đăng nhập</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TRANG CHỦ -->
+    <section id="view-home" class="view-section active">
+      <div class="store-intro">
+        <div>
+          <span class="intro-badge">Bảng giá Cún Store</span>
+          <h1 class="intro-title">Nâng cấp tài khoản chính chủ &amp; Buff tương tác mạng xã hội</h1>
+          <p class="intro-desc">
+            Đầy đủ các gói Discord Nitro, Spotify, YouTube Premium, Netflix 4K, Locket Gold, Canva Pro, CapCut Pro, ChatGPT Plus, Google AI Pro và dịch vụ Buff TikTok, Facebook, Instagram. Bảo hành rõ ràng, hỗ trợ nhanh qua Zalo.
+          </p>
+          <div class="intro-actions">
+            <button type="button" class="btn btn-primary" data-nav="deposit">Nạp tiền ngay</button>
+            <button type="button" class="btn btn-secondary" data-nav="cskh">Liên hệ Admin</button>
+          </div>
+        </div>
+        <div class="intro-highlights">
+          <div class="highlight-item">
+            <strong>Nạp từ 10.000đ</strong>
+            <span>Chuyển khoản VietQR 24/7</span>
+          </div>
+          <div class="highlight-item">
+            <strong>Role VIP 1 – VIP 5</strong>
+            <span>Giảm giá &amp; nhận quà từ Admin</span>
+          </div>
+          <div class="highlight-item">
+            <strong>Buff MXH</strong>
+            <span>TikTok, Facebook, Instagram</span>
+          </div>
+          <div class="highlight-item">
+            <strong>Zalo 0867387376</strong>
+            <span>Giao đơn &amp; bảo hành trực tiếp</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-heading">
+        <h2>Được mua nhiều tại Cún Store</h2>
+        <span>Nhấn vào từng dịch vụ để chọn gói</span>
+      </div>
+      <div id="featuredStrip" class="featured-strip"></div>
+
+      <div class="toolbar">
+        <div class="search-row">
+          <div class="search-box">
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="Tìm tên dịch vụ hoặc gói (ví dụ: Netflix 4K, CapCut, ChatGPT, Buff Like)..."
+            />
+          </div>
+          <select id="sortSelect" class="sort-select" aria-label="Sắp xếp theo giá">
+            <option value="default">Sắp xếp: Tự nhiên</option>
+            <option value="price-asc">Giá thấp đến cao</option>
+            <option value="price-desc">Giá cao đến thấp</option>
+          </select>
+        </div>
+        <div id="categoryPills" class="filter-pills"></div>
+      </div>
+
+      <div id="productsGrid" class="catalog-masonry"></div>
+      <div id="productsEmpty" class="panel-card" style="display:none;text-align:center;margin-top:16px">
+        <p style="color:var(--text-sub)">Không tìm thấy dịch vụ phù hợp với từ khóa bạn vừa nhập.</p>
+      </div>
+
+      <!-- MỤC BUFF MẠNG XÃ HỘI -->
+      <section id="buffSection" class="buff-section">
+        <div class="section-heading">
+          <h2>Dịch vụ Buff Mạng Xã Hội</h2>
+          <span>Tính phí tự động theo số lượng đặt</span>
+        </div>
+        <div id="buffTabs" class="buff-tabs"></div>
+        <p id="buffPlatformDesc" style="font-size:13.5px;color:var(--text-sub);margin-bottom:16px"></p>
+        <div id="buffGrid" class="buff-grid"></div>
+      </section>
+    </section>
+
+    <!-- NẠP TIỀN -->
+    <section id="view-deposit" class="view-section">
+      <div id="depositAuthGuard" class="panel-card" style="display:none;text-align:center;max-width:500px;margin:36px auto">
+        <h2 class="panel-title">Đăng nhập để nạp tiền</h2>
+        <p class="panel-sub">Hệ thống cần xác định tài khoản để cộng đúng số dư và thăng hạng VIP cho bạn.</p>
+        <button type="button" id="depositOpenLoginBtn" class="btn btn-primary">Đăng nhập / Đăng ký</button>
+      </div>
+
+      <div id="depositMainWrap" class="panel-grid" style="display:none">
+        <div class="panel-card">
+          <div id="depositFormBox">
+            <h2 class="panel-title">Nạp tiền vào Cún Store</h2>
+            <p class="panel-sub">Nạp tối thiểu 10.000đ. Sau khi chuyển khoản, bấm gửi yêu cầu để Bot Telegram báo Admin duyệt cộng tiền.</p>
+
+            <form id="depositForm">
+              <div class="form-group">
+                <label class="form-label">Chọn nhanh mệnh giá</label>
+                <div class="amount-presets">
+                  <button type="button" class="preset-btn" data-preset="10000">10.000đ</button>
+                  <button type="button" class="preset-btn" data-preset="20000">20.000đ</button>
+                  <button type="button" class="preset-btn active" data-preset="50000">50.000đ</button>
+                  <button type="button" class="preset-btn" data-preset="100000">100.000đ</button>
+                  <button type="button" class="preset-btn" data-preset="500000">500.000đ</button>
+                  <button type="button" class="preset-btn" data-preset="1000000">1.000.000đ</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="depositAmountInput">Số tiền muốn nạp (VNĐ)</label>
+                <input type="number" id="depositAmountInput" class="form-control" min="10000" step="1000" value="50000" required />
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block">
+                Đã chuyển khoản — Gửi yêu cầu duyệt tiền
+              </button>
+            </form>
+          </div>
+
+          <div id="depositWaitingBox" class="waiting-box" style="display:none">
+            <div class="pulse-ring">CHỜ DUYỆT</div>
+            <h2 class="panel-title">Đang chờ Admin duyệt nạp tiền</h2>
+            <p class="panel-sub" id="waitServerStatus">Yêu cầu đã được gửi tới Bot Telegram Admin.</p>
+
+            <div class="bank-info-list" style="margin:16px 0">
+              <div class="bank-row"><span>Mã giao dịch</span><strong id="waitTxId">-</strong></div>
+              <div class="bank-row"><span>Số tiền nạp</span><strong id="waitTxAmount" style="color:var(--success)">-</strong></div>
+              <div class="bank-row"><span>Nội dung CK</span><strong id="waitTxNote">-</strong></div>
+              <div class="bank-row"><span>Thời gian chờ</span><strong id="waitTimer">00:00</strong></div>
+            </div>
+
+            <button type="button" id="cancelWaitBtn" class="btn btn-secondary btn-sm">
+              Tạo yêu cầu nạp khác
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card qr-card">
+          <h3 class="panel-title" style="font-size:17px">Chuyển khoản VietQR (MB Bank)</h3>
+          <p class="panel-sub" style="margin-bottom:12px">Quét mã QR bên dưới, điền đúng nội dung chuyển khoản.</p>
+
+          <div class="qr-image-wrap">
+            <img id="depositQrImage" src="assets/images/vietqr-mb.jpg" alt="Mã QR MB Bank Hoàng Ngọc Trung Hải" />
+          </div>
+
+          <div class="bank-info-list">
+            <div class="bank-row"><span>Ngân hàng</span><strong>MB Bank</strong></div>
+            <div class="bank-row"><span>Chủ tài khoản</span><strong>HOANG NGOC TRUNG HAI</strong></div>
+            <div class="bank-row">
+              <span>Số tài khoản</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <strong>26052008888</strong>
+                <button type="button" id="copyBankAccBtn" class="btn btn-secondary btn-sm">Sao chép</button>
+              </div>
+            </div>
+            <div class="bank-row">
+              <span>Nội dung CK</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <strong id="depositTransferNote" style="color:var(--accent)">CUNSTORE</strong>
+                <button type="button" id="copyNoteBtn" class="btn btn-secondary btn-sm">Sao chép</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TÔI (PROFILE) -->
+    <section id="view-profile" class="view-section">
+      <div id="profileAuthGuard" class="panel-card" style="display:none;text-align:center;max-width:500px;margin:36px auto">
+        <h2 class="panel-title">Chưa đăng nhập</h2>
+        <p class="panel-sub">Đăng nhập để xem số dư, cấp bậc VIP, nhập Giftcode và lịch sử giao dịch.</p>
+        <button type="button" id="profileOpenLoginBtn" class="btn btn-primary">Đăng nhập / Đăng ký</button>
+      </div>
+
+      <div id="profileContent" style="display:none">
+        <div class="panel-card" style="margin-bottom:18px">
+          <div class="profile-header">
+            <div class="profile-identity">
+              <div id="profAvatar" class="avatar-circle">U</div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <h2 id="profName" class="panel-title" style="margin-bottom:0">Khách hàng</h2>
+                  <span id="profRankBadge" class="rank-pill">Tập sự</span>
+                </div>
+                <p id="profMeta" style="font-size:13px;color:var(--text-sub);margin-top:3px">@username</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="quickCskhBtn" class="btn btn-secondary btn-sm">CSKH</button>
+              <button type="button" id="logoutBtn" class="btn btn-danger btn-sm">Đăng xuất</button>
+            </div>
+          </div>
+
+          <div class="vip-progress-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <strong style="font-size:14px">Quyền lợi cấp bậc của bạn</strong>
+              <a id="vipGiftClaimBtn" href="https://zalo.me/0867387376" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" style="display:none">
+                Liên hệ Zalo Admin nhận quà VIP
+              </a>
+            </div>
+            <p id="vipPerkText" style="font-size:13px;color:var(--text-sub);margin-top:4px"></p>
+            <div class="vip-bar-track"><div id="vipBarFill" class="vip-bar-fill" style="width:0%"></div></div>
+            <div id="vipNextLabel" style="font-size:12px;color:var(--text-muted)"></div>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi-card">
+              <span>Số dư hiện tại</span>
+              <strong id="profBalance" style="color:var(--success)">0đ</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Tổng tiền đã nạp</span>
+              <strong id="profTotalDeposited">0đ</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Đơn hàng đã mua</span>
+              <strong id="profOrderCount">0</strong>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px">
+            <form id="giftcodeForm" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:15px">
+              <label class="form-label" for="giftcodeInput">Nhập Giftcode (Mã do Admin phát qua Bot Telegram)</label>
+              <div style="display:flex;gap:8px">
+                <input type="text" id="giftcodeInput" class="form-control" placeholder="Hiện chưa có mã công khai..." />
+                <button type="submit" class="btn btn-primary">Nhập mã</button>
+              </div>
+            </form>
+
+            <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:15px;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
+              <span class="form-label" style="margin:0">Sao lưu &amp; Khôi phục dữ liệu tài khoản</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" id="exportBackupBtn" class="btn btn-secondary btn-sm">Tải sao lưu (.json)</button>
+                <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+                  Khôi phục file
+                  <input type="file" id="importBackupInput" accept="application/json" style="display:none" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:18px">
+          <h3 class="panel-title" style="font-size:17px;margin-bottom:12px">Lịch sử nạp tiền</h3>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>Mã GD</th>
+                  <th>Số tiền</th>
+                  <th>Nội dung</th>
+                  <th>Thời gian</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="depositHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title" style="font-size:17px;margin-bottom:12px">Lịch sử mua hàng</h3>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>Mã ĐH</th>
+                  <th>Dịch vụ &amp; Gói</th>
+                  <th>Zalo nhận hàng</th>
+                  <th>Tổng tiền</th>
+                  <th>Thời gian</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="orderHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CSKH -->
+    <section id="view-cskh" class="view-section">
+      <div class="panel-card" style="margin-bottom:18px">
+        <h2 class="panel-title">Chăm sóc khách hàng — Cún Store</h2>
+        <p class="panel-sub" style="margin-bottom:0">
+          Liên hệ trực tiếp Admin Hoàng Ngọc Trung Hải để nhận tài khoản, bảo hành, nhận quà VIP 2 trở lên hoặc tư vấn dịch vụ.
+        </p>
+      </div>
+
+      <div class="cskh-grid">
+        <div class="contact-card">
+          <div>
+            <div class="contact-tag">Zalo hỗ trợ chính thức</div>
+            <h3 class="panel-title" style="margin-top:6px">Zalo Admin</h3>
+            <div class="contact-value">0867387376</div>
+            <p class="panel-sub" style="margin-top:6px;margin-bottom:0">Nhận đơn hàng, hỗ trợ bảo hành và trao quà thành viên VIP 2–5.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a href="https://zalo.me/0867387376" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Mở trang Zalo</a>
+            <button type="button" id="copyZaloSupportBtn" class="btn btn-secondary">Sao chép SĐT</button>
+          </div>
+        </div>
+
+        <div class="contact-card">
+          <div>
+            <div class="contact-tag">Facebook chính thức</div>
+            <h3 class="panel-title" style="margin-top:6px">Facebook Admin</h3>
+            <div class="contact-value">Trung Hải</div>
+            <p class="panel-sub" style="margin-top:6px;margin-bottom:0">Nhắn tin trực tiếp qua Facebook để được tư vấn các gói ưu đãi mới nhất.</p>
+          </div>
+          <div>
+            <a href="https://www.facebook.com/search/top?q=Trung%20H%E1%BA%A3i" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Mở trang Facebook</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="mobile-nav" aria-label="Điều hướng di động">
+    <button type="button" class="nav-btn active" data-nav="home">Trang chủ</button>
+    <button type="button" class="nav-btn" data-nav="deposit">Nạp tiền</button>
+    <button type="button" class="nav-btn" data-nav="profile">Tôi</button>
+    <button type="button" class="nav-btn" data-nav="cskh">CSKH</button>
+  </nav>
+
+  <!-- Product Modal -->
+  <div id="productModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <div id="modalProductCat" class="card-cat">Danh mục</div>
+          <h2 id="modalProductTitle" class="panel-title" style="margin-bottom:4px">Tên sản phẩm</h2>
+          <p id="modalProductNote" style="font-size:12.5px;color:var(--text-sub)"></p>
+        </div>
+        <button type="button" id="closeProductModal" class="close-btn">Đóng</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Chọn gói dịch vụ</label>
+        <div id="modalVariantList" class="variant-selector"></div>
+      </div>
+
+      <form id="orderForm">
+        <div style="display:grid;grid-template-columns:100px 1fr;gap:10px">
+          <div class="form-group">
+            <label class="form-label" for="orderQty">Số lượng</label>
+            <input type="number" id="orderQty" class="form-control" min="1" max="20" value="1" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="orderZalo">SĐT Zalo nhận hàng</label>
+            <input type="tel" id="orderZalo" class="form-control" placeholder="Ví dụ: 0867387376" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="orderNote">Ghi chú (Email nâng chính chủ nếu cần)</label>
+          <input type="text" id="orderNote" class="form-control" placeholder="Nhập email hoặc ghi chú thêm..." />
+        </div>
+
+        <div class="bank-row" style="margin-bottom:10px">
+          <span>Tổng thanh toán</span>
+          <strong id="orderTotalDisplay" style="font-size:18px;color:var(--price-color)">0đ</strong>
+        </div>
+
+        <p id="orderBalanceHint" style="font-size:12.5px;margin-bottom:12px"></p>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="submit" class="btn btn-primary" style="flex:1">Xác nhận mua</button>
+          <button type="button" id="orderTopupShortcut" class="btn btn-success" style="display:none">Nạp thêm tiền</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Buff MXH Modal -->
+  <div id="buffModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:480px">
+      <div class="modal-header">
+        <div>
+          <div class="card-cat">Dịch vụ Buff MXH</div>
+          <h2 id="buffModalTitle" class="panel-title" style="margin-bottom:4px">Buff dịch vụ</h2>
+          <p id="buffModalPrice" style="font-size:13px;color:var(--price-color);font-weight:700"></p>
+        </div>
+        <button type="button" id="closeBuffModal" class="close-btn">Đóng</button>
+      </div>
+
+      <form id="buffForm">
+        <div class="form-group">
+          <label class="form-label" for="buffLink">Link bài viết / Link tài khoản cần buff</label>
+          <input type="url" id="buffLink" class="form-control" placeholder="https://..." required />
+        </div>
+        <div style="display:grid;grid-template-columns:120px 1fr;gap:10px">
+          <div class="form-group">
+            <label class="form-label" for="buffQty">Số lượng</label>
+            <input type="number" id="buffQty" class="form-control" min="10" value="100" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="buffZalo">SĐT Zalo liên hệ</label>
+            <input type="tel" id="buffZalo" class="form-control" placeholder="Ví dụ: 0867387376" required />
+          </div>
+        </div>
+        <div class="bank-row" style="margin-bottom:14px">
+          <span>Thành tiền</span>
+          <strong id="buffTotalDisplay" style="font-size:18px;color:var(--price-color)">0đ</strong>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Xác nhận đặt Buff</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:430px">
+      <div class="modal-header">
+        <div>
+          <h2 class="panel-title" style="margin-bottom:2px">Tài khoản Cún Store</h2>
+          <p style="font-size:12.5px;color:var(--text-sub)">Lưu trữ thông tin và lịch sử mua hàng an toàn</p>
+        </div>
+        <button type="button" id="closeAuthModal" class="close-btn">Đóng</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="authTabLogin" class="auth-tab active">Đăng nhập</button>
+        <button type="button" id="authTabRegister" class="auth-tab">Đăng ký</button>
+      </div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="loginIdentifier">Tên đăng nhập hoặc SĐT Zalo</label>
+          <input type="text" id="loginIdentifier" class="form-control" placeholder="Nhập tên đăng nhập hoặc SĐT" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Mật khẩu</label>
+          <input type="password" id="loginPassword" class="form-control" placeholder="Nhập mật khẩu" required />
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" id="loginRemember" checked />
+          <label for="loginRemember" style="font-size:13px;color:var(--text-sub);cursor:pointer">Ghi nhớ đăng nhập</label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Đăng nhập</button>
+      </form>
+
+      <form id="registerForm" style="display:none">
+        <div class="form-group">
+          <label class="form-label" for="regFullName">Họ và tên</label>
+          <input type="text" id="regFullName" class="form-control" placeholder="Ví dụ: Nguyễn Văn A" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="regUsername">Tên đăng nhập (viết liền không dấu)</label>
+          <input type="text" id="regUsername" class="form-control" placeholder="Ví dụ: nguyenvana" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="regPhone">Số điện thoại Zalo</label>
+          <input type="tel" id="regPhone" class="form-control" placeholder="Ví dụ: 0912345678" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="regPassword">Mật khẩu (tối thiểu 6 ký tự)</label>
+          <input type="password" id="regPassword" class="form-control" placeholder="Nhập mật khẩu" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="regConfirm">Nhập lại mật khẩu</label>
+          <input type="password" id="regConfirm" class="form-control" placeholder="Xác nhận mật khẩu" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Tạo tài khoản</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

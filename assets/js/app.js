@@ -1,0 +1,1378 @@
+(function () {
+  'use strict';
+
+  const DB_KEY = 'cun_store_db_v2';
+  const SESSION_KEY = 'cun_store_session_v2';
+  const THEME_KEY = 'cun_store_theme_v1';
+  const IDB_NAME = 'CunStoreBackupDB';
+  const IDB_STORE = 'state';
+
+  const defaultDb = () => ({
+    users: {},
+    deposits: [],
+    orders: [],
+    appliedAdjustments: []
+  });
+
+  function safeParse(raw, fallback) {
+    try {
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function loadDb() {
+    try {
+      const raw = localStorage.getItem(DB_KEY);
+      const parsed = safeParse(raw, null);
+      if (parsed && typeof parsed === 'object' && parsed.users) {
+        if (!Array.isArray(parsed.appliedAdjustments)) parsed.appliedAdjustments = [];
+        return parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return defaultDb();
+  }
+
+  function mirrorToIndexedDB(db) {
+    try {
+      if (!window.indexedDB) return;
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const idb = req.result;
+        if (!idb.objectStoreNames.contains(IDB_STORE)) {
+          idb.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => {
+        const tx = req.result.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(db, 'main');
+      };
+    } catch {
+      // Optional backup
+    }
+  }
+
+  function saveDb(db) {
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    } catch {
+      // Ignore quota errors
+    }
+    mirrorToIndexedDB(db);
+  }
+
+  function getSessionUsername() {
+    try {
+      return localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function setSessionUsername(username, remember) {
+    try {
+      if (remember) {
+        localStorage.setItem(SESSION_KEY, username);
+        sessionStorage.removeItem(SESSION_KEY);
+      } else {
+        sessionStorage.setItem(SESSION_KEY, username);
+        localStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function clearSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function hashPassword(password) {
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = new TextEncoder().encode('cs_salt_' + password);
+        const hash = await crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hash))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+    } catch {
+      // Fallback
+    }
+    let h = 2166136261;
+    for (let i = 0; i < password.length; i++) {
+      h ^= password.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fb_' + (h >>> 0).toString(16);
+  }
+
+  function formatVnd(amount) {
+    return Number(amount || 0).toLocaleString('vi-VN') + 'đ';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 3400);
+  }
+
+  function copyText(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast(`Đã sao chép ${label}: ${text}`, 'success'),
+        () => fallbackCopy(text, label)
+      );
+    } else {
+      fallbackCopy(text, label);
+    }
+  }
+
+  function fallbackCopy(text, label) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(`Đã sao chép ${label}: ${text}`, 'success');
+    } catch {
+      showToast('Không thể sao chép tự động.', 'warning');
+    }
+    ta.remove();
+  }
+
+  function fireConfetti() {
+    if (typeof window.confetti === 'function') {
+      window.confetti({ particleCount: 65, spread: 60, origin: { y: 0.65 } });
+    }
+  }
+
+  // Theme Management (Light / Dark)
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Ignore
+    }
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) {
+      btn.textContent = theme === 'light' ? 'Chế độ Tối' : 'Chế độ Sáng';
+    }
+  }
+
+  function initTheme() {
+    let saved = 'dark';
+    try {
+      saved = localStorage.getItem(THEME_KEY) || 'dark';
+    } catch {
+      // Ignore
+    }
+    applyTheme(saved);
+  }
+
+  // VIP Rank Calculation
+  function getUserTotalDeposited(username) {
+    return state.db.deposits
+      .filter((d) => d.username === username && d.status === 'Thành công')
+      .reduce((sum, d) => sum + d.amount, 0);
+  }
+
+  function getUserRankInfo(username) {
+    const total = getUserTotalDeposited(username);
+    const ranks = window.VIP_RANKS;
+    let current = ranks[0];
+    let next = ranks[1] || null;
+    for (let i = 0; i < ranks.length; i++) {
+      if (total >= ranks[i].minDeposit) {
+        current = ranks[i];
+        next = ranks[i + 1] || null;
+      }
+    }
+    return { total, current, next };
+  }
+
+  // App State
+  const state = {
+    db: loadDb(),
+    currentUser: null,
+    activeView: 'home',
+    searchQuery: '',
+    activeCategory: 'all',
+    sortBy: 'default',
+    activeBuffTab: 'buff-tiktok',
+    selectedProduct: null,
+    selectedVariantId: null,
+    selectedBuffItem: null,
+    selectedBuffPlatform: '',
+    depositAmount: 50000,
+    activePendingTx: null,
+    pollTimer: null,
+    waitSeconds: 0,
+    waitInterval: null,
+    priceOverrides: {},
+    remoteGiftcodes: {}
+  };
+
+  function getEffectivePrice(variantId, defaultPrice) {
+    return state.priceOverrides[variantId] !== undefined
+      ? Number(state.priceOverrides[variantId])
+      : Number(defaultPrice);
+  }
+
+  function syncCurrentUser() {
+    const uname = getSessionUsername();
+    if (uname && state.db.users[uname]) {
+      state.currentUser = state.db.users[uname];
+    } else {
+      state.currentUser = null;
+    }
+  }
+
+  // Sync live price overrides, giftcodes, and manual /congtien /trutien from Telegram Bot API
+  async function syncServerState() {
+    try {
+      const uname = state.currentUser ? state.currentUser.username : '';
+      const url = `${window.STORE_CONFIG.apiEndpoint}?action=state${uname ? `&username=${encodeURIComponent(uname)}` : ''}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ok) return;
+
+      if (data.priceOverrides) {
+        state.priceOverrides = data.priceOverrides;
+      }
+      if (data.giftcodes) {
+        state.remoteGiftcodes = data.giftcodes;
+      }
+      if (Array.isArray(data.adjustments) && state.currentUser) {
+        let changed = false;
+        data.adjustments.forEach((adj) => {
+          if (!state.db.appliedAdjustments.includes(adj.id)) {
+            state.db.appliedAdjustments.push(adj.id);
+            if (adj.type === 'add') {
+              state.currentUser.balance += adj.amount;
+              state.db.deposits.unshift({
+                txId: adj.id,
+                username: state.currentUser.username,
+                fullName: state.currentUser.fullName,
+                amount: adj.amount,
+                note: adj.note || 'Admin cộng tiền',
+                status: 'Thành công',
+                createdAt: adj.createdAt
+              });
+              showToast(`Admin vừa cộng +${formatVnd(adj.amount)} vào tài khoản!`, 'success');
+            } else if (adj.type === 'sub') {
+              state.currentUser.balance = Math.max(0, state.currentUser.balance - adj.amount);
+              state.db.deposits.unshift({
+                txId: adj.id,
+                username: state.currentUser.username,
+                fullName: state.currentUser.fullName,
+                amount: -adj.amount,
+                note: adj.note || 'Admin trừ tiền',
+                status: 'Thành công',
+                createdAt: adj.createdAt
+              });
+              showToast(`Tài khoản vừa được điều chỉnh -${formatVnd(adj.amount)}.`, 'warning');
+            }
+            state.db.users[state.currentUser.username] = state.currentUser;
+            changed = true;
+          }
+        });
+        if (changed) {
+          saveDb(state.db);
+          renderHeader();
+          if (state.activeView === 'profile') renderProfile();
+        }
+      }
+
+      renderFeaturedStrip();
+      renderProducts();
+      renderBuffSection();
+    } catch {
+      // Static preview fallback: ignore if no backend
+    }
+  }
+
+  // Navigation
+  function switchView(viewName) {
+    state.activeView = viewName;
+    document.querySelectorAll('.view-section').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewName}`);
+    });
+    document.querySelectorAll('[data-nav]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === viewName);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (viewName === 'profile') renderProfile();
+    if (viewName === 'deposit') renderDepositView();
+  }
+
+  function renderHeader() {
+    const authBtn = document.getElementById('headerAuthBtn');
+    const balancePill = document.getElementById('headerBalancePill');
+    const balanceVal = document.getElementById('headerBalanceVal');
+    const rankPill = document.getElementById('headerRankPill');
+
+    if (state.currentUser) {
+      const rankInfo = getUserRankInfo(state.currentUser.username);
+      balancePill.style.display = 'flex';
+      balanceVal.textContent = formatVnd(state.currentUser.balance);
+      rankPill.style.display = 'inline-flex';
+      rankPill.textContent = rankInfo.current.name;
+      authBtn.textContent = state.currentUser.fullName.split(' ').slice(-2).join(' ');
+      authBtn.className = 'btn btn-secondary btn-sm';
+      authBtn.onclick = () => switchView('profile');
+    } else {
+      balancePill.style.display = 'none';
+      rankPill.style.display = 'none';
+      authBtn.textContent = 'Đăng nhập';
+      authBtn.className = 'btn btn-primary btn-sm';
+      authBtn.onclick = () => openAuthModal('login');
+    }
+  }
+
+  function renderFeaturedStrip() {
+    const strip = document.getElementById('featuredStrip');
+    if (!strip) return;
+    const featured = window.PRODUCTS.filter((p) => p.featured).slice(0, 4);
+    strip.innerHTML = featured
+      .map((p) => {
+        const minP = Math.min(...p.variants.map((v) => getEffectivePrice(v.id, v.price)));
+        return `
+        <div class="featured-chip" data-buy="${escapeHtml(p.id)}">
+          <div class="featured-chip-top">
+            <strong>${escapeHtml(p.name)}</strong>
+            <span class="card-badge">${escapeHtml(p.badge)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted)">${escapeHtml(p.category)}</div>
+          <div class="price-from">Từ ${formatVnd(minP)}</div>
+        </div>`;
+      })
+      .join('');
+
+    strip.querySelectorAll('[data-buy]').forEach((el) => {
+      el.addEventListener('click', () => openProductModal(el.dataset.buy));
+    });
+  }
+
+  function renderCategoryPills() {
+    const container = document.getElementById('categoryPills');
+    if (!container) return;
+    const items = [
+      { id: 'all', name: 'Tất cả' },
+      ...window.PRODUCTS.map((p) => ({ id: p.id, name: p.name })),
+      { id: 'buff-mxh', name: 'Buff MXH' }
+    ];
+
+    container.innerHTML = items
+      .map((item) => {
+        const activeClass = state.activeCategory === item.id ? 'active' : '';
+        return `<button type="button" class="pill-btn ${activeClass}" data-cat="${escapeHtml(item.id)}">${escapeHtml(item.name)}</button>`;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.cat === 'buff-mxh') {
+          document.getElementById('buffSection').scrollIntoView({ behavior: 'smooth' });
+          return;
+        }
+        state.activeCategory = btn.dataset.cat;
+        renderCategoryPills();
+        renderProducts();
+      });
+    });
+  }
+
+  function renderProducts() {
+    const grid = document.getElementById('productsGrid');
+    const emptyEl = document.getElementById('productsEmpty');
+    if (!grid) return;
+
+    const q = state.searchQuery.trim().toLowerCase();
+    let list = window.PRODUCTS.filter((product) => {
+      if (state.activeCategory !== 'all' && product.id !== state.activeCategory) return false;
+      if (!q) return true;
+      const inProd =
+        product.name.toLowerCase().includes(q) ||
+        product.category.toLowerCase().includes(q) ||
+        product.shortDesc.toLowerCase().includes(q);
+      const inVar = product.variants.some((v) => v.name.toLowerCase().includes(q));
+      return inProd || inVar;
+    });
+
+    if (state.sortBy === 'price-asc') {
+      list = [...list].sort(
+        (a, b) =>
+          Math.min(...a.variants.map((v) => getEffectivePrice(v.id, v.price))) -
+          Math.min(...b.variants.map((v) => getEffectivePrice(v.id, v.price)))
+      );
+    } else if (state.sortBy === 'price-desc') {
+      list = [...list].sort(
+        (a, b) =>
+          Math.max(...b.variants.map((v) => getEffectivePrice(v.id, v.price))) -
+          Math.max(...a.variants.map((v) => getEffectivePrice(v.id, v.price)))
+      );
+    }
+
+    if (list.length === 0) {
+      grid.innerHTML = '';
+      emptyEl.style.display = 'block';
+      return;
+    }
+
+    emptyEl.style.display = 'none';
+    grid.innerHTML = list
+      .map((product) => {
+        const prices = product.variants.map((v) => getEffectivePrice(v.id, v.price));
+        const minP = Math.min(...prices);
+        const maxP = Math.max(...prices);
+        const rangeText = minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} – ${formatVnd(maxP)}`;
+
+        const variantRows = product.variants
+          .map((v) => {
+            const price = getEffectivePrice(v.id, v.price);
+            return `
+            <div class="variant-row" data-buy="${escapeHtml(product.id)}" data-variant="${escapeHtml(v.id)}">
+              <div class="variant-row-name">
+                ${escapeHtml(v.name)}
+                ${v.tag ? `<span class="mini-tag">${escapeHtml(v.tag)}</span>` : ''}
+              </div>
+              <div class="variant-row-price">${formatVnd(price)}</div>
+            </div>`;
+          })
+          .join('');
+
+        return `
+        <article class="product-card">
+          <div class="card-top">
+            <div>
+              <div class="card-cat">${escapeHtml(product.category)}</div>
+              <h3 class="card-title">${escapeHtml(product.name)}</h3>
+            </div>
+            <span class="card-badge">${escapeHtml(product.badge)}</span>
+          </div>
+          <p class="card-desc">${escapeHtml(product.shortDesc)}</p>
+          <div class="variant-list">${variantRows}</div>
+          <div class="card-footer">
+            <div class="price-range">
+              <span>Giá từ</span>
+              <strong>${rangeText}</strong>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-buy="${escapeHtml(product.id)}">
+              Mua ngay
+            </button>
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    grid.querySelectorAll('[data-buy]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openProductModal(el.dataset.buy, el.dataset.variant || null);
+      });
+    });
+  }
+
+  // Buff MXH Section
+  function renderBuffSection() {
+    const tabsEl = document.getElementById('buffTabs');
+    const gridEl = document.getElementById('buffGrid');
+    const descEl = document.getElementById('buffPlatformDesc');
+    if (!tabsEl || !gridEl) return;
+
+    tabsEl.innerHTML = window.BUFF_SERVICES.map((svc) => {
+      const active = svc.id === state.activeBuffTab ? 'active' : '';
+      return `<button type="button" class="buff-tab ${active}" data-buff-tab="${escapeHtml(svc.id)}">${escapeHtml(svc.platform)} (${escapeHtml(svc.badge)})</button>`;
+    }).join('');
+
+    tabsEl.querySelectorAll('[data-buff-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeBuffTab = btn.dataset.buffTab;
+        renderBuffSection();
+      });
+    });
+
+    const currentSvc = window.BUFF_SERVICES.find((s) => s.id === state.activeBuffTab) || window.BUFF_SERVICES[0];
+    descEl.textContent = currentSvc.shortDesc;
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const items = currentSvc.items.filter(
+      (item) => !q || item.name.toLowerCase().includes(q) || currentSvc.platform.toLowerCase().includes(q)
+    );
+
+    gridEl.innerHTML = items
+      .map((item) => {
+        const isComing = item.status === 'coming_soon';
+        const price = getEffectivePrice(item.id, item.price);
+        return `
+        <div class="buff-item-card ${isComing ? 'is-disabled' : ''}">
+          <div>
+            <div class="buff-item-name">${escapeHtml(item.name)}</div>
+            ${
+              isComing
+                ? '<span class="coming-badge">Coming soon</span>'
+                : `<div class="buff-item-price">${formatVnd(price)} / 1 ${escapeHtml(item.unit)}</div>
+                   <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Tối thiểu ${item.minQty} ${escapeHtml(item.unit)}</div>`
+            }
+          </div>
+          ${
+            isComing
+              ? '<button type="button" class="btn btn-secondary btn-sm" disabled style="opacity:0.55;cursor:not-allowed">Sắp ra mắt</button>'
+              : `<button type="button" class="btn btn-primary btn-sm" data-buff-buy="${escapeHtml(item.id)}">Đặt buff ngay</button>`
+          }
+        </div>`;
+      })
+      .join('');
+
+    gridEl.querySelectorAll('[data-buff-buy]').forEach((btn) => {
+      btn.addEventListener('click', () => openBuffModal(currentSvc.platform, btn.dataset.buffBuy));
+    });
+  }
+
+  // Product Modal
+  function openProductModal(productId, preselectedVariantId = null) {
+    const product = window.PRODUCTS.find((p) => p.id === productId);
+    if (!product) return;
+
+    state.selectedProduct = product;
+    state.selectedVariantId = preselectedVariantId || product.variants[0].id;
+
+    document.getElementById('modalProductCat').textContent = product.category;
+    document.getElementById('modalProductTitle').textContent = product.name;
+    document.getElementById('modalProductNote').textContent = product.deliveryNote;
+    document.getElementById('orderQty').value = '1';
+    document.getElementById('orderZalo').value = state.currentUser?.phone || '';
+    document.getElementById('orderNote').value = '';
+
+    renderModalVariants();
+    updateOrderSummary();
+    document.getElementById('productModal').classList.add('open');
+  }
+
+  function renderModalVariants() {
+    const listEl = document.getElementById('modalVariantList');
+    if (!listEl || !state.selectedProduct) return;
+
+    listEl.innerHTML = state.selectedProduct.variants
+      .map((v) => {
+        const isSelected = v.id === state.selectedVariantId;
+        const price = getEffectivePrice(v.id, v.price);
+        return `
+        <div class="variant-option ${isSelected ? 'selected' : ''}" data-variant="${escapeHtml(v.id)}">
+          <div style="font-weight:600;font-size:13.5px">
+            ${escapeHtml(v.name)}
+            ${v.tag ? `<span class="mini-tag">${escapeHtml(v.tag)}</span>` : ''}
+          </div>
+          <div style="font-weight:800;color:var(--price-color);white-space:nowrap">${formatVnd(price)}</div>
+        </div>`;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-variant]').forEach((el) => {
+      el.addEventListener('click', () => {
+        state.selectedVariantId = el.dataset.variant;
+        renderModalVariants();
+        updateOrderSummary();
+      });
+    });
+  }
+
+  function updateOrderSummary() {
+    if (!state.selectedProduct) return;
+    const variant = state.selectedProduct.variants.find((v) => v.id === state.selectedVariantId);
+    const price = variant ? getEffectivePrice(variant.id, variant.price) : 0;
+    const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
+    const total = price * qty;
+
+    document.getElementById('orderTotalDisplay').textContent = formatVnd(total);
+    const balanceHint = document.getElementById('orderBalanceHint');
+    const topupShortcut = document.getElementById('orderTopupShortcut');
+
+    if (!state.currentUser) {
+      balanceHint.textContent = 'Vui lòng đăng nhập để thanh toán bằng số dư tài khoản.';
+      balanceHint.style.color = 'var(--warning)';
+      topupShortcut.style.display = 'none';
+    } else if (state.currentUser.balance < total) {
+      const missing = Math.max(10000, total - state.currentUser.balance);
+      balanceHint.textContent = `Số dư (${formatVnd(state.currentUser.balance)}) chưa đủ. Cần nạp thêm tối thiểu ${formatVnd(missing)}.`;
+      balanceHint.style.color = 'var(--danger)';
+      topupShortcut.style.display = 'inline-flex';
+      topupShortcut.onclick = () => {
+        closeProductModal();
+        state.depositAmount = missing;
+        document.getElementById('depositAmountInput').value = missing;
+        switchView('deposit');
+      };
+    } else {
+      balanceHint.textContent = `Số dư khả dụng: ${formatVnd(state.currentUser.balance)} (Đủ thanh toán)`;
+      balanceHint.style.color = 'var(--success)';
+      topupShortcut.style.display = 'none';
+    }
+  }
+
+  function closeProductModal() {
+    document.getElementById('productModal').classList.remove('open');
+  }
+
+  async function handleConfirmOrder(e) {
+    e.preventDefault();
+    if (!state.currentUser) {
+      closeProductModal();
+      openAuthModal('login');
+      showToast('Hãy đăng nhập để đặt mua sản phẩm.', 'warning');
+      return;
+    }
+
+    const variant = state.selectedProduct?.variants.find((v) => v.id === state.selectedVariantId);
+    if (!variant) return;
+
+    const price = getEffectivePrice(variant.id, variant.price);
+    const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
+    const total = price * qty;
+    const zalo = document.getElementById('orderZalo').value.trim();
+    const note = document.getElementById('orderNote').value.trim();
+
+    if (!/^0\d{9,10}$/.test(zalo)) {
+      showToast('Vui lòng nhập số điện thoại Zalo hợp lệ (10–11 số).', 'error');
+      return;
+    }
+
+    if (state.currentUser.balance < total) {
+      showToast('Số dư không đủ. Vui lòng nạp thêm tiền.', 'error');
+      return;
+    }
+
+    const rankInfo = getUserRankInfo(state.currentUser.username);
+    state.currentUser.balance -= total;
+    state.db.users[state.currentUser.username] = state.currentUser;
+
+    const orderId = 'CS' + Date.now().toString().slice(-7);
+    const orderRecord = {
+      orderId,
+      username: state.currentUser.username,
+      userRank: rankInfo.current.name,
+      productName: state.selectedProduct.name,
+      variantName: variant.name,
+      qty,
+      total,
+      zalo,
+      note,
+      status: 'Đang xử lý - Chờ Admin giao',
+      createdAt: new Date().toLocaleString('vi-VN')
+    };
+
+    state.db.orders.unshift(orderRecord);
+    saveDb(state.db);
+    renderHeader();
+    closeProductModal();
+    fireConfetti();
+    showToast(`Đặt hàng thành công (${orderId})! Admin sẽ liên hệ Zalo ${zalo}.`, 'success');
+
+    try {
+      await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'order', ...orderRecord })
+      });
+    } catch {
+      // Ignore if offline preview
+    }
+  }
+
+  // Buff MXH Modal
+  function openBuffModal(platform, itemId) {
+    const svc = window.BUFF_SERVICES.find((s) => s.platform === platform);
+    const item = svc?.items.find((i) => i.id === itemId);
+    if (!item || item.status === 'coming_soon') return;
+
+    state.selectedBuffPlatform = platform;
+    state.selectedBuffItem = item;
+
+    const price = getEffectivePrice(item.id, item.price);
+    document.getElementById('buffModalTitle').textContent = item.name;
+    document.getElementById('buffModalPrice').textContent = `${formatVnd(price)} / 1 ${item.unit} (Tối thiểu ${item.minQty})`;
+    const qtyInput = document.getElementById('buffQty');
+    qtyInput.min = String(item.minQty);
+    qtyInput.value = String(item.minQty);
+    document.getElementById('buffLink').value = '';
+    document.getElementById('buffZalo').value = state.currentUser?.phone || '';
+
+    updateBuffSummary();
+    document.getElementById('buffModal').classList.add('open');
+  }
+
+  function updateBuffSummary() {
+    if (!state.selectedBuffItem) return;
+    const price = getEffectivePrice(state.selectedBuffItem.id, state.selectedBuffItem.price);
+    const qty = Math.max(1, parseInt(document.getElementById('buffQty').value, 10) || 0);
+    const total = price * qty;
+    document.getElementById('buffTotalDisplay').textContent = formatVnd(total);
+  }
+
+  function closeBuffModal() {
+    document.getElementById('buffModal').classList.remove('open');
+  }
+
+  async function handleConfirmBuff(e) {
+    e.preventDefault();
+    if (!state.currentUser) {
+      closeBuffModal();
+      openAuthModal('login');
+      showToast('Vui lòng đăng nhập để đặt đơn Buff MXH.', 'warning');
+      return;
+    }
+
+    const item = state.selectedBuffItem;
+    if (!item) return;
+
+    const price = getEffectivePrice(item.id, item.price);
+    const qty = parseInt(document.getElementById('buffQty').value, 10) || 0;
+    const targetLink = document.getElementById('buffLink').value.trim();
+    const zalo = document.getElementById('buffZalo').value.trim();
+
+    if (qty < item.minQty) {
+      showToast(`Số lượng tối thiểu cho gói này là ${item.minQty}.`, 'error');
+      return;
+    }
+    if (!targetLink || targetLink.length < 6) {
+      showToast('Vui lòng nhập link bài viết hoặc link tài khoản cần buff.', 'error');
+      return;
+    }
+    if (!/^0\d{9,10}$/.test(zalo)) {
+      showToast('Vui lòng nhập số điện thoại Zalo hợp lệ.', 'error');
+      return;
+    }
+
+    const total = price * qty;
+    if (state.currentUser.balance < total) {
+      showToast(`Số dư không đủ (cần ${formatVnd(total)}). Vui lòng nạp thêm tiền.`, 'error');
+      return;
+    }
+
+    const rankInfo = getUserRankInfo(state.currentUser.username);
+    state.currentUser.balance -= total;
+    state.db.users[state.currentUser.username] = state.currentUser;
+
+    const orderId = 'BF' + Date.now().toString().slice(-7);
+    const orderRecord = {
+      orderId,
+      username: state.currentUser.username,
+      userRank: rankInfo.current.name,
+      productName: `Buff ${state.selectedBuffPlatform}`,
+      variantName: item.name,
+      qty,
+      total,
+      zalo,
+      targetLink,
+      status: 'Đang chạy Buff',
+      createdAt: new Date().toLocaleString('vi-VN')
+    };
+
+    state.db.orders.unshift(orderRecord);
+    saveDb(state.db);
+    renderHeader();
+    closeBuffModal();
+    fireConfetti();
+    showToast(`Đã lên đơn Buff (${orderId}) thành công!`, 'success');
+
+    try {
+      await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'order', ...orderRecord })
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Auth System
+  function openAuthModal(tab = 'login') {
+    switchAuthTab(tab);
+    document.getElementById('authModal').classList.add('open');
+  }
+
+  function closeAuthModal() {
+    document.getElementById('authModal').classList.remove('open');
+  }
+
+  function switchAuthTab(tab) {
+    document.getElementById('authTabLogin').classList.toggle('active', tab === 'login');
+    document.getElementById('authTabRegister').classList.toggle('active', tab === 'register');
+    document.getElementById('loginForm').style.display = tab === 'login' ? 'block' : 'none';
+    document.getElementById('registerForm').style.display = tab === 'register' ? 'block' : 'none';
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    const fullName = document.getElementById('regFullName').value.trim();
+    const usernameRaw = document.getElementById('regUsername').value.trim().toLowerCase();
+    const phone = document.getElementById('regPhone').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const confirm = document.getElementById('regConfirm').value;
+
+    if (fullName.length < 2) {
+      showToast('Họ và tên tối thiểu 2 ký tự.', 'error');
+      return;
+    }
+    if (!/^[a-z0-9_]{4,20}$/.test(usernameRaw)) {
+      showToast('Tên đăng nhập gồm 4–20 ký tự chữ thường, số hoặc gạch dưới.', 'error');
+      return;
+    }
+    if (!/^0\d{9,10}$/.test(phone)) {
+      showToast('Số điện thoại Zalo không hợp lệ.', 'error');
+      return;
+    }
+    if (password.length < 6) {
+      showToast('Mật khẩu tối thiểu 6 ký tự.', 'error');
+      return;
+    }
+    if (password !== confirm) {
+      showToast('Mật khẩu xác nhận không khớp.', 'error');
+      return;
+    }
+    if (state.db.users[usernameRaw]) {
+      showToast('Tên đăng nhập đã tồn tại.', 'error');
+      return;
+    }
+    if (Object.values(state.db.users).some((u) => u.phone === phone)) {
+      showToast('Số điện thoại này đã được sử dụng.', 'error');
+      return;
+    }
+
+    const passwordHash = await hashPassword(password);
+    state.db.users[usernameRaw] = {
+      username: usernameRaw,
+      fullName,
+      phone,
+      passwordHash,
+      balance: 0,
+      usedGiftcodes: [],
+      createdAt: new Date().toLocaleString('vi-VN')
+    };
+
+    saveDb(state.db);
+    setSessionUsername(usernameRaw, true);
+    syncCurrentUser();
+    renderHeader();
+    closeAuthModal();
+    fireConfetti();
+    showToast(`Đăng ký thành công! Chào mừng ${fullName} đến với Cún Store.`, 'success');
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const identifier = document.getElementById('loginIdentifier').value.trim().toLowerCase();
+    const password = document.getElementById('loginPassword').value;
+    const remember = document.getElementById('loginRemember').checked;
+
+    const user =
+      state.db.users[identifier] ||
+      Object.values(state.db.users).find((u) => u.phone === identifier);
+
+    if (!user) {
+      showToast('Tài khoản không tồn tại.', 'error');
+      return;
+    }
+
+    const passwordHash = await hashPassword(password);
+    if (user.passwordHash !== passwordHash) {
+      showToast('Mật khẩu không chính xác.', 'error');
+      return;
+    }
+
+    setSessionUsername(user.username, remember);
+    syncCurrentUser();
+    renderHeader();
+    closeAuthModal();
+    syncServerState();
+    showToast(`Xin chào ${user.fullName}!`, 'success');
+    if (state.activeView === 'profile') renderProfile();
+    if (state.activeView === 'deposit') renderDepositView();
+  }
+
+  function handleLogout() {
+    clearSession();
+    state.currentUser = null;
+    renderHeader();
+    showToast('Đã đăng xuất tài khoản.', 'info');
+    switchView('home');
+  }
+
+  // Deposit Flow (Real Telegram Bot Approval — NO Demo button)
+  function generateTransferNote() {
+    const uname = state.currentUser ? state.currentUser.username.toUpperCase() : 'KHACH';
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    return `CUNSTORE ${uname} ${rand}`;
+  }
+
+  function updateQrPreview() {
+    const amount = Math.max(10000, parseInt(document.getElementById('depositAmountInput').value, 10) || 10000);
+    state.depositAmount = amount;
+    const noteEl = document.getElementById('depositTransferNote');
+    const note = noteEl.dataset.note || generateTransferNote();
+    noteEl.dataset.note = note;
+    noteEl.textContent = note;
+
+    const qrImg = document.getElementById('depositQrImage');
+    const dynamicQrUrl = `https://img.vietqr.io/image/MB-${window.STORE_CONFIG.bank.accountNumber}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(note)}&accountName=${encodeURIComponent(window.STORE_CONFIG.bank.accountName)}`;
+    qrImg.onerror = () => {
+      qrImg.onerror = null;
+      qrImg.src = window.STORE_CONFIG.bank.qrFallback;
+    };
+    qrImg.src = dynamicQrUrl;
+  }
+
+  function renderDepositView() {
+    const authGuard = document.getElementById('depositAuthGuard');
+    const mainWrap = document.getElementById('depositMainWrap');
+
+    if (!state.currentUser) {
+      authGuard.style.display = 'block';
+      mainWrap.style.display = 'none';
+      return;
+    }
+
+    authGuard.style.display = 'none';
+    mainWrap.style.display = 'grid';
+    document.getElementById('depositAmountInput').value = state.depositAmount;
+    updateQrPreview();
+    renderWaitingBox();
+  }
+
+  function renderWaitingBox() {
+    const formBox = document.getElementById('depositFormBox');
+    const waitBox = document.getElementById('depositWaitingBox');
+
+    if (!state.activePendingTx) {
+      formBox.style.display = 'block';
+      waitBox.style.display = 'none';
+      return;
+    }
+
+    formBox.style.display = 'none';
+    waitBox.style.display = 'block';
+    document.getElementById('waitTxId').textContent = state.activePendingTx.txId;
+    document.getElementById('waitTxAmount').textContent = formatVnd(state.activePendingTx.amount);
+    document.getElementById('waitTxNote').textContent = state.activePendingTx.note;
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    if (state.waitInterval) clearInterval(state.waitInterval);
+    state.pollTimer = null;
+    state.waitInterval = null;
+  }
+
+  function approveDeposit(txId) {
+    const tx = state.db.deposits.find((d) => d.txId === txId);
+    if (!tx || tx.status !== 'Chờ duyệt') return;
+
+    tx.status = 'Thành công';
+    const user = state.db.users[tx.username];
+    if (user) {
+      user.balance += tx.amount;
+      state.db.users[tx.username] = user;
+    }
+    saveDb(state.db);
+    syncCurrentUser();
+    renderHeader();
+
+    stopPolling();
+    state.activePendingTx = null;
+    renderWaitingBox();
+    fireConfetti();
+    showToast(`Admin đã duyệt! +${formatVnd(tx.amount)} đã cộng vào tài khoản.`, 'success');
+  }
+
+  function rejectDeposit(txId) {
+    const tx = state.db.deposits.find((d) => d.txId === txId);
+    if (!tx || tx.status !== 'Chờ duyệt') return;
+    tx.status = 'Từ chối';
+    saveDb(state.db);
+    stopPolling();
+    state.activePendingTx = null;
+    renderWaitingBox();
+    showToast('Yêu cầu nạp tiền đã bị Admin từ chối.', 'error');
+  }
+
+  async function handleCreateDeposit(e) {
+    e.preventDefault();
+    if (!state.currentUser) {
+      openAuthModal('login');
+      return;
+    }
+
+    const amount = parseInt(document.getElementById('depositAmountInput').value, 10) || 0;
+    if (amount < 10000) {
+      showToast('Số tiền nạp tối thiểu là 10.000đ.', 'error');
+      return;
+    }
+
+    const note = document.getElementById('depositTransferNote').textContent.trim();
+    const txId = 'NT' + Date.now().toString().slice(-7);
+    const createdAt = new Date().toLocaleString('vi-VN');
+
+    const depositRecord = {
+      txId,
+      username: state.currentUser.username,
+      fullName: state.currentUser.fullName,
+      amount,
+      note,
+      status: 'Chờ duyệt',
+      createdAt
+    };
+
+    state.db.deposits.unshift(depositRecord);
+    saveDb(state.db);
+
+    state.activePendingTx = depositRecord;
+    state.waitSeconds = 0;
+    renderWaitingBox();
+
+    stopPolling();
+    state.waitInterval = setInterval(() => {
+      state.waitSeconds += 1;
+      const mins = String(Math.floor(state.waitSeconds / 60)).padStart(2, '0');
+      const secs = String(state.waitSeconds % 60).padStart(2, '0');
+      const timerEl = document.getElementById('waitTimer');
+      if (timerEl) timerEl.textContent = `${mins}:${secs}`;
+    }, 1000);
+
+    const serverBadge = document.getElementById('waitServerStatus');
+    try {
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'deposit', ...depositRecord })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        serverBadge.textContent = 'Đã gửi yêu cầu về Bot Telegram của Admin. Vui lòng chờ Admin bấm duyệt!';
+        state.pollTimer = setInterval(async () => {
+          try {
+            const check = await fetch(`${window.STORE_CONFIG.apiEndpoint}?txId=${encodeURIComponent(txId)}`);
+            const statusData = await check.json();
+            if (statusData.status === 'approved') approveDeposit(txId);
+            if (statusData.status === 'rejected') rejectDeposit(txId);
+          } catch {
+            // Keep polling
+          }
+        }, 3500);
+      } else {
+        serverBadge.textContent = 'Chưa kết nối được API Bot Telegram (Hãy deploy lên Vercel và cấu hình biến môi trường TELEGRAM_BOT_TOKEN).';
+      }
+    } catch {
+      serverBadge.textContent = 'Chưa kết nối được API Bot Telegram (Hãy deploy lên Vercel và cấu hình biến môi trường TELEGRAM_BOT_TOKEN).';
+    }
+
+    showToast('Đã tạo yêu cầu nạp tiền. Đang chờ Admin duyệt qua Telegram.', 'info');
+  }
+
+  // Profile ("Tôi")
+  function renderProfile() {
+    const authGuard = document.getElementById('profileAuthGuard');
+    const content = document.getElementById('profileContent');
+
+    if (!state.currentUser) {
+      authGuard.style.display = 'block';
+      content.style.display = 'none';
+      return;
+    }
+
+    authGuard.style.display = 'none';
+    content.style.display = 'block';
+
+    const u = state.currentUser;
+    const rankInfo = getUserRankInfo(u.username);
+    const userDeposits = state.db.deposits.filter((d) => d.username === u.username);
+    const userOrders = state.db.orders.filter((o) => o.username === u.username);
+
+    document.getElementById('profAvatar').textContent = u.fullName.charAt(0).toUpperCase();
+    document.getElementById('profName').textContent = u.fullName;
+    document.getElementById('profRankBadge').textContent = rankInfo.current.name;
+    document.getElementById('profMeta').textContent = `@${u.username} • Zalo: ${u.phone}`;
+    document.getElementById('profBalance').textContent = formatVnd(u.balance);
+    document.getElementById('profTotalDeposited').textContent = formatVnd(rankInfo.total);
+    document.getElementById('profOrderCount').textContent = String(userOrders.length);
+
+    // VIP Progress & Gift claim
+    document.getElementById('vipPerkText').textContent = rankInfo.current.perk;
+    const giftBtn = document.getElementById('vipGiftClaimBtn');
+    giftBtn.style.display = rankInfo.total >= 500000 ? 'inline-flex' : 'none';
+
+    const barFill = document.getElementById('vipBarFill');
+    const nextLabel = document.getElementById('vipNextLabel');
+    if (rankInfo.next) {
+      const pct = Math.min(100, Math.round((rankInfo.total / rankInfo.next.minDeposit) * 100));
+      barFill.style.width = `${pct}%`;
+      const needMore = rankInfo.next.minDeposit - rankInfo.total;
+      nextLabel.textContent = `Cần nạp thêm ${formatVnd(needMore)} để đạt ${rankInfo.next.name} (${formatVnd(rankInfo.next.minDeposit)})`;
+    } else {
+      barFill.style.width = '100%';
+      nextLabel.textContent = 'Bạn đã đạt cấp bậc VIP cao nhất (VIP 5)!';
+    }
+
+    // Deposit History
+    const depBody = document.getElementById('depositHistoryBody');
+    if (userDeposits.length === 0) {
+      depBody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);text-align:center">Chưa có giao dịch nạp tiền nào.</td></tr>';
+    } else {
+      depBody.innerHTML = userDeposits
+        .map((d) => {
+          const cls =
+            d.status === 'Thành công'
+              ? 'status-success'
+              : d.status === 'Từ chối'
+              ? 'status-rejected'
+              : 'status-pending';
+          const amountStr = d.amount >= 0 ? `+${formatVnd(d.amount)}` : formatVnd(d.amount);
+          return `
+          <tr>
+            <td><code>${escapeHtml(d.txId)}</code></td>
+            <td style="font-weight:700;color:${d.amount >= 0 ? 'var(--success)' : 'var(--danger)'}">${amountStr}</td>
+            <td><code>${escapeHtml(d.note)}</code></td>
+            <td>${escapeHtml(d.createdAt)}</td>
+            <td><span class="status-badge ${cls}">${escapeHtml(d.status)}</span></td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    // Order History
+    const ordBody = document.getElementById('orderHistoryBody');
+    if (userOrders.length === 0) {
+      ordBody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center">Bạn chưa có đơn hàng nào.</td></tr>';
+    } else {
+      ordBody.innerHTML = userOrders
+        .map(
+          (o) => `
+          <tr>
+            <td><code>${escapeHtml(o.orderId)}</code></td>
+            <td><strong>${escapeHtml(o.productName)}</strong><br><span style="font-size:12px;color:var(--text-sub)">${escapeHtml(o.variantName)} (x${o.qty})</span></td>
+            <td>${escapeHtml(o.zalo)}</td>
+            <td style="font-weight:700;color:var(--price-color)">${formatVnd(o.total)}</td>
+            <td>${escapeHtml(o.createdAt)}</td>
+            <td><span class="status-badge status-pending">${escapeHtml(o.status)}</span></td>
+          </tr>`
+        )
+        .join('');
+    }
+  }
+
+  function handleRedeemGiftcode(e) {
+    e.preventDefault();
+    if (!state.currentUser) return;
+    const input = document.getElementById('giftcodeInput');
+    const code = input.value.trim().toUpperCase();
+
+    if (!code) {
+      showToast('Vui lòng nhập mã Giftcode.', 'warning');
+      return;
+    }
+
+    const allGiftcodes = { ...window.GIFTCODES, ...state.remoteGiftcodes };
+    const gift = allGiftcodes[code];
+    if (!gift || gift.active === false) {
+      showToast('Hiện không có Giftcode này hoặc mã đã hết hạn.', 'error');
+      return;
+    }
+
+    if (!Array.isArray(state.currentUser.usedGiftcodes)) {
+      state.currentUser.usedGiftcodes = [];
+    }
+
+    if (state.currentUser.usedGiftcodes.includes(code)) {
+      showToast('Bạn đã sử dụng Giftcode này rồi.', 'warning');
+      return;
+    }
+
+    state.currentUser.usedGiftcodes.push(code);
+    state.currentUser.balance += Number(gift.amount);
+    state.db.users[state.currentUser.username] = state.currentUser;
+
+    state.db.deposits.unshift({
+      txId: 'GC' + Date.now().toString().slice(-6),
+      username: state.currentUser.username,
+      fullName: state.currentUser.fullName,
+      amount: Number(gift.amount),
+      note: `GIFTCODE ${code}`,
+      status: 'Thành công',
+      createdAt: new Date().toLocaleString('vi-VN')
+    });
+
+    saveDb(state.db);
+    input.value = '';
+    renderHeader();
+    renderProfile();
+    fireConfetti();
+    showToast(`Áp dụng Giftcode thành công! +${formatVnd(gift.amount)}`, 'success');
+  }
+
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(state.db, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cun-store-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Đã tải xuống bản sao lưu dữ liệu.', 'success');
+  }
+
+  function importBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = safeParse(reader.result, null);
+      if (!parsed || !parsed.users || !Array.isArray(parsed.deposits) || !Array.isArray(parsed.orders)) {
+        showToast('File sao lưu không hợp lệ.', 'error');
+        return;
+      }
+      state.db = parsed;
+      saveDb(state.db);
+      syncCurrentUser();
+      renderHeader();
+      renderProfile();
+      showToast('Khôi phục dữ liệu thành công!', 'success');
+    };
+    reader.readAsText(file);
+  }
+
+  function init() {
+    initTheme();
+    syncCurrentUser();
+    renderHeader();
+    renderFeaturedStrip();
+    renderCategoryPills();
+    renderProducts();
+    renderBuffSection();
+    syncServerState();
+
+    // Theme toggle
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    // Navigation
+    document.querySelectorAll('[data-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.nav));
+    });
+
+    // Search & Sort
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderProducts();
+      renderBuffSection();
+    });
+
+    document.getElementById('sortSelect').addEventListener('change', (e) => {
+      state.sortBy = e.target.value;
+      renderProducts();
+    });
+
+    // Product Modal
+    document.getElementById('closeProductModal').addEventListener('click', closeProductModal);
+    document.getElementById('orderQty').addEventListener('input', updateOrderSummary);
+    document.getElementById('orderForm').addEventListener('submit', handleConfirmOrder);
+    document.getElementById('productModal').addEventListener('click', (e) => {
+      if (e.target.id === 'productModal') closeProductModal();
+    });
+
+    // Buff Modal
+    document.getElementById('closeBuffModal').addEventListener('click', closeBuffModal);
+    document.getElementById('buffQty').addEventListener('input', updateBuffSummary);
+    document.getElementById('buffForm').addEventListener('submit', handleConfirmBuff);
+    document.getElementById('buffModal').addEventListener('click', (e) => {
+      if (e.target.id === 'buffModal') closeBuffModal();
+    });
+
+    // Auth Modal
+    document.getElementById('closeAuthModal').addEventListener('click', closeAuthModal);
+    document.getElementById('authTabLogin').addEventListener('click', () => switchAuthTab('login'));
+    document.getElementById('authTabRegister').addEventListener('click', () => switchAuthTab('register'));
+    document.getElementById('loginForm').addEventListener('submit', handleLogin);
+    document.getElementById('registerForm').addEventListener('submit', handleRegister);
+    document.getElementById('authModal').addEventListener('click', (e) => {
+      if (e.target.id === 'authModal') closeAuthModal();
+    });
+
+    document.getElementById('depositOpenLoginBtn').addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('profileOpenLoginBtn').addEventListener('click', () => openAuthModal('login'));
+
+    // Deposit
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = parseInt(btn.dataset.preset, 10);
+        document.getElementById('depositAmountInput').value = val;
+        document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        updateQrPreview();
+      });
+    });
+
+    document.getElementById('depositAmountInput').addEventListener('input', updateQrPreview);
+    document.getElementById('depositForm').addEventListener('submit', handleCreateDeposit);
+    document.getElementById('copyBankAccBtn').addEventListener('click', () =>
+      copyText(window.STORE_CONFIG.bank.accountNumber, 'số tài khoản')
+    );
+    document.getElementById('copyNoteBtn').addEventListener('click', () => {
+      copyText(document.getElementById('depositTransferNote').textContent, 'nội dung chuyển khoản');
+    });
+    document.getElementById('cancelWaitBtn').addEventListener('click', () => {
+      stopPolling();
+      state.activePendingTx = null;
+      renderWaitingBox();
+    });
+
+    // Profile
+    document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+    document.getElementById('quickCskhBtn').addEventListener('click', () => switchView('cskh'));
+    document.getElementById('giftcodeForm').addEventListener('submit', handleRedeemGiftcode);
+    document.getElementById('exportBackupBtn').addEventListener('click', exportBackup);
+    document.getElementById('importBackupInput').addEventListener('change', (e) => {
+      importBackup(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    // CSKH
+    document.getElementById('copyZaloSupportBtn').addEventListener('click', () =>
+      copyText(window.STORE_CONFIG.zaloPhone, 'Zalo Admin')
+    );
+  }
+
+  window.addEventListener('DOMContentLoaded', init);
+})();
