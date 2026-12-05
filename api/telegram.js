@@ -458,6 +458,39 @@ export default async function handler(req, res) {
 
       return res.status(200).json({ ok: true });
     }
+    // Lệnh /xoagiftcode <CODE>
+      if (text.startsWith('/xoagiftcode')) {
+        const parts = text.split(/\s+/);
+        const code = (parts[1] || '').toUpperCase();
+        if (!code) {
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: 'Cú pháp đúng: <code>/xoagiftcode CUNSTORE20K</code>',
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        const deleted = await sbFetch(`giftcodes?code=eq.${encodeURIComponent(code)}`, {
+          method: 'DELETE'
+        });
+
+        if (!deleted || deleted.length === 0) {
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: `Không tìm thấy Giftcode <code>${code}</code> trong hệ thống.`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: `Đã xóa vĩnh viễn Giftcode <code>${code}</code> khỏi Cún Store.`,
+          parse_mode: 'HTML'
+        });
+        return res.status(200).json({ ok: true });
+      }
 
     // ================= TELEGRAM WEBHOOK: CALLBACK QUERY =================
     if (body.callback_query) {
