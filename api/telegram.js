@@ -455,10 +455,7 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({ ok: true });
       }
-
-      return res.status(200).json({ ok: true });
-    }
-    // Lệnh /xoagiftcode <CODE>
+      // Lệnh /xoagiftcode <CODE>
       if (text.startsWith('/xoagiftcode')) {
         const parts = text.split(/\s+/);
         const code = (parts[1] || '').toUpperCase();
@@ -491,6 +488,9 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({ ok: true });
       }
+
+      return res.status(200).json({ ok: true });
+    }
 
     // ================= TELEGRAM WEBHOOK: CALLBACK QUERY =================
     if (body.callback_query) {
