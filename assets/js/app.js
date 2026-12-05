@@ -4,6 +4,35 @@
   const DB_KEY = 'cun_store_db_v2';
   const SESSION_KEY = 'cun_store_session_v2';
   const THEME_KEY = 'cun_store_theme_v1';
+  const PRODUCT_COVERS = {
+    'discord-nitro': { label: 'NITRO', sub: 'Discord Boost & Basic', bg: 'linear-gradient(135deg, #5865F2 0%, #3b44a8 100%)' },
+    'spotify-premium': { label: 'SPOTIFY', sub: 'Nhạc chất lượng cao 320kbps', bg: 'linear-gradient(135deg, #1DB954 0%, #127a36 100%)' },
+    'youtube-premium': { label: 'YOUTUBE', sub: 'Không quảng cáo • Phát nền', bg: 'linear-gradient(135deg, #FF0033 0%, #9e001f 100%)' },
+    'netflix-premium': { label: 'NETFLIX 4K', sub: 'Ultra HD + HDR • Phụ đề Việt', bg: 'linear-gradient(135deg, #E50914 0%, #83040b 100%)' },
+    'locket-gold': { label: 'LOCKET GOLD', sub: 'Mở khóa tính năng VIP', bg: 'linear-gradient(135deg, #F59E0B 0%, #B45309 100%)' },
+    'canva-pro': { label: 'CANVA PRO', sub: 'Kho tài nguyên & Xóa nền AI', bg: 'linear-gradient(135deg, #00C4CC 0%, #7D2AE8 100%)' },
+    'capcut-pro': { label: 'CAPCUT PRO', sub: 'Full hiệu ứng & Xuất 4K', bg: 'linear-gradient(135deg, #111827 0%, #0284C7 100%)' },
+    'ai-tools': { label: 'CHATGPT / AI', sub: 'GPT Plus & Muse AI Token', bg: 'linear-gradient(135deg, #10A37F 0%, #065F46 100%)' },
+    'gemini-office': { label: 'GEMINI & 365', sub: 'Google AI Pro & Office 365', bg: 'linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)' },
+    'photo-video-apps': { label: 'XINGTU / MEITU', sub: 'Wink • Meitu • Snow VIP', bg: 'linear-gradient(135deg, #EC4899 0%, #9D174D 100%)' }
+  };
+
+  function getProductCoverHtml(product) {
+    if (product.image) {
+      return `<div class="product-cover-wrap"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" class="product-cover-img" loading="lazy"></div>`;
+    }
+    const cov = PRODUCT_COVERS[product.id] || {
+      label: product.name.toUpperCase(),
+      sub: product.category,
+      bg: 'linear-gradient(135deg, #2563eb 0%, #1e293b 100%)'
+    };
+    return `
+      <div class="product-cover-wrap" style="background:${cov.bg}">
+        <div class="product-cover-badge">${escapeHtml(product.badge)}</div>
+        <div class="product-cover-title">${escapeHtml(cov.label)}</div>
+        <div class="product-cover-sub">${escapeHtml(cov.sub)}</div>
+      </div>`;
+  }
 
   const defaultDb = () => ({
     users: {},
@@ -184,6 +213,16 @@
       .reduce((sum, d) => sum + Math.max(0, Number(d.amount || 0)), 0);
   }
 
+  function getVipDiscountPercent(totalDeposited) {
+    const total = Number(totalDeposited || 0);
+    if (total >= 2000000) return 10;
+    if (total >= 1500000) return 8;
+    if (total >= 1000000) return 6;
+    if (total >= 500000) return 4;
+    if (total >= 100000) return 2;
+    return 0;
+  }
+
   function getUserRankInfo(username) {
     const total = getUserTotalDeposited(username);
     const ranks = window.VIP_RANKS;
@@ -195,7 +234,15 @@
         next = ranks[i + 1] || null;
       }
     }
-    return { total, current, next };
+    const discountPct = getVipDiscountPercent(total);
+    return { total, current, next, discountPct };
+  }
+
+  function applyVipDiscount(rawTotal) {
+    if (!state.currentUser) return { finalTotal: rawTotal, discountPct: 0 };
+    const { discountPct } = getUserRankInfo(state.currentUser.username);
+    const finalTotal = Math.max(0, Math.round(rawTotal * (100 - discountPct) / 100));
+    return { finalTotal, discountPct };
   }
 
   const state = {
@@ -234,7 +281,6 @@
     }
   }
 
-  // Đồng bộ toàn bộ dữ liệu từ Supabase (User, Số dư, Lịch sử nạp, Đơn hàng, Giá, Giftcode)
   async function syncServerState() {
     try {
       const uname = getSessionUsername();
@@ -272,7 +318,7 @@
       renderBuffSection();
       if (state.activeView === 'profile') renderProfile();
     } catch {
-      // Bỏ qua nếu mất mạng tạm thời
+      // Ignore offline error
     }
   }
 
@@ -304,7 +350,9 @@
       balancePill.style.display = 'flex';
       balanceVal.textContent = formatVnd(state.currentUser.balance);
       rankPill.style.display = 'inline-flex';
-      rankPill.textContent = rankInfo.current.name;
+      rankPill.textContent = rankInfo.discountPct > 0
+        ? `${rankInfo.current.name} (-${rankInfo.discountPct}%)`
+        : rankInfo.current.name;
       authBtn.textContent = state.currentUser.fullName.split(' ').slice(-2).join(' ');
       authBtn.className = 'btn btn-secondary btn-sm';
       authBtn.onclick = () => switchView('profile');
@@ -431,6 +479,7 @@
 
         return `
         <article class="product-card">
+        ${getProductCoverHtml(product)}
           <div class="card-top">
             <div>
               <div class="card-cat">${escapeHtml(product.category)}</div>
@@ -568,9 +617,14 @@
     const variant = state.selectedProduct.variants.find((v) => v.id === state.selectedVariantId);
     const price = variant ? getEffectivePrice(variant.id, variant.price) : 0;
     const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
-    const total = price * qty;
+    const rawTotal = price * qty;
+    const { finalTotal, discountPct } = applyVipDiscount(rawTotal);
 
-    document.getElementById('orderTotalDisplay').textContent = formatVnd(total);
+    const totalEl = document.getElementById('orderTotalDisplay');
+    totalEl.textContent = discountPct > 0
+      ? `${formatVnd(finalTotal)} (Đã giảm ${discountPct}% VIP)`
+      : formatVnd(finalTotal);
+
     const balanceHint = document.getElementById('orderBalanceHint');
     const topupShortcut = document.getElementById('orderTopupShortcut');
 
@@ -578,8 +632,8 @@
       balanceHint.textContent = 'Vui lòng đăng nhập để thanh toán bằng số dư tài khoản.';
       balanceHint.style.color = 'var(--warning)';
       topupShortcut.style.display = 'none';
-    } else if (state.currentUser.balance < total) {
-      const missing = Math.max(10000, total - state.currentUser.balance);
+    } else if (state.currentUser.balance < finalTotal) {
+      const missing = Math.max(10000, finalTotal - state.currentUser.balance);
       balanceHint.textContent = `Số dư (${formatVnd(state.currentUser.balance)}) chưa đủ. Cần nạp thêm tối thiểu ${formatVnd(missing)}.`;
       balanceHint.style.color = 'var(--danger)';
       topupShortcut.style.display = 'inline-flex';
@@ -614,7 +668,8 @@
 
     const price = getEffectivePrice(variant.id, variant.price);
     const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
-    const total = price * qty;
+    const rawTotal = price * qty;
+    const { finalTotal } = applyVipDiscount(rawTotal);
     const zalo = document.getElementById('orderZalo').value.trim();
     const note = document.getElementById('orderNote').value.trim();
 
@@ -623,7 +678,7 @@
       return;
     }
 
-    if (state.currentUser.balance < total) {
+    if (state.currentUser.balance < finalTotal) {
       showToast('Số dư không đủ. Vui lòng nạp thêm tiền.', 'error');
       return;
     }
@@ -638,7 +693,7 @@
       productName: state.selectedProduct.name,
       variantName: variant.name,
       qty,
-      total,
+      total: rawTotal,
       zalo,
       note,
       status: 'Đang xử lý - Chờ Admin giao',
@@ -657,16 +712,8 @@
         return;
       }
 
-      if (data.user) {
-        state.currentUser = data.user;
-        state.db.users[state.currentUser.username] = data.user;
-      } else {
-        state.currentUser.balance -= total;
-      }
-      state.db.orders.unshift(orderRecord);
-      saveDb(state.db);
-      renderHeader();
       closeProductModal();
+      await syncServerState();
       fireConfetti();
       showToast(`Đặt hàng thành công (${orderId})! Admin sẽ liên hệ Zalo ${zalo}.`, 'success');
     } catch {
@@ -699,8 +746,12 @@
     if (!state.selectedBuffItem) return;
     const price = getEffectivePrice(state.selectedBuffItem.id, state.selectedBuffItem.price);
     const qty = Math.max(1, parseInt(document.getElementById('buffQty').value, 10) || 0);
-    const total = price * qty;
-    document.getElementById('buffTotalDisplay').textContent = formatVnd(total);
+    const rawTotal = price * qty;
+    const { finalTotal, discountPct } = applyVipDiscount(rawTotal);
+
+    document.getElementById('buffTotalDisplay').textContent = discountPct > 0
+      ? `${formatVnd(finalTotal)} (Đã giảm ${discountPct}% VIP)`
+      : formatVnd(finalTotal);
   }
 
   function closeBuffModal() {
@@ -737,9 +788,10 @@
       return;
     }
 
-    const total = price * qty;
-    if (state.currentUser.balance < total) {
-      showToast(`Số dư không đủ (cần ${formatVnd(total)}). Vui lòng nạp thêm tiền.`, 'error');
+    const rawTotal = price * qty;
+    const { finalTotal } = applyVipDiscount(rawTotal);
+    if (state.currentUser.balance < finalTotal) {
+      showToast(`Số dư không đủ (cần ${formatVnd(finalTotal)}). Vui lòng nạp thêm tiền.`, 'error');
       return;
     }
 
@@ -753,7 +805,7 @@
       productName: `Buff ${state.selectedBuffPlatform}`,
       variantName: item.name,
       qty,
-      total,
+      total: rawTotal,
       zalo,
       targetLink,
       status: 'Đang chạy Buff',
@@ -772,16 +824,8 @@
         return;
       }
 
-      if (data.user) {
-        state.currentUser = data.user;
-        state.db.users[state.currentUser.username] = data.user;
-      } else {
-        state.currentUser.balance -= total;
-      }
-      state.db.orders.unshift(orderRecord);
-      saveDb(state.db);
-      renderHeader();
       closeBuffModal();
+      await syncServerState();
       fireConfetti();
       showToast(`Đã lên đơn Buff (${orderId}) thành công!`, 'success');
     } catch {
@@ -789,7 +833,7 @@
     }
   }
 
-  // Auth System (Lưu & Xác thực trực tiếp trên Supabase)
+  // Auth System
   function openAuthModal(tab = 'login') {
     switchAuthTab(tab);
     document.getElementById('authModal').classList.add('open');
@@ -978,7 +1022,7 @@
     state.waitInterval = null;
   }
 
-  async function approveDeposit(txId) {
+  async function approveDeposit() {
     const amount = state.activePendingTx?.amount || 0;
     stopPolling();
     state.activePendingTx = null;
@@ -988,7 +1032,7 @@
     showToast(`Admin đã duyệt! +${formatVnd(amount)} đã cộng vào tài khoản.`, 'success');
   }
 
-  async function rejectDeposit(txId) {
+  async function rejectDeposit() {
     stopPolling();
     state.activePendingTx = null;
     renderWaitingBox();
@@ -1053,8 +1097,8 @@
           try {
             const check = await fetch(`${window.STORE_CONFIG.apiEndpoint}?txId=${encodeURIComponent(txId)}`);
             const statusData = await check.json();
-            if (statusData.status === 'approved') approveDeposit(txId);
-            if (statusData.status === 'rejected') rejectDeposit(txId);
+            if (statusData.status === 'approved') approveDeposit();
+            if (statusData.status === 'rejected') rejectDeposit();
           } catch {
             // Keep polling
           }
@@ -1090,13 +1134,17 @@
 
     document.getElementById('profAvatar').textContent = u.fullName.charAt(0).toUpperCase();
     document.getElementById('profName').textContent = u.fullName;
-    document.getElementById('profRankBadge').textContent = rankInfo.current.name;
+    document.getElementById('profRankBadge').textContent = rankInfo.discountPct > 0
+      ? `${rankInfo.current.name} (Giảm ${rankInfo.discountPct}%)`
+      : rankInfo.current.name;
     document.getElementById('profMeta').textContent = `@${u.username} • Zalo: ${u.phone}`;
     document.getElementById('profBalance').textContent = formatVnd(u.balance);
     document.getElementById('profTotalDeposited').textContent = formatVnd(rankInfo.total);
     document.getElementById('profOrderCount').textContent = String(userOrders.length);
 
-    document.getElementById('vipPerkText').textContent = rankInfo.current.perk;
+    document.getElementById('vipPerkText').textContent = rankInfo.discountPct > 0
+      ? `${rankInfo.current.perk} • Tự động giảm ${rankInfo.discountPct}% mọi đơn hàng.`
+      : rankInfo.current.perk;
     const giftBtn = document.getElementById('vipGiftClaimBtn');
     giftBtn.style.display = rankInfo.total >= 500000 ? 'inline-flex' : 'none';
 
@@ -1109,12 +1157,12 @@
       nextLabel.textContent = `Cần nạp thêm ${formatVnd(needMore)} để đạt ${rankInfo.next.name} (${formatVnd(rankInfo.next.minDeposit)})`;
     } else {
       barFill.style.width = '100%';
-      nextLabel.textContent = 'Bạn đã đạt cấp bậc VIP cao nhất (VIP 5)!';
+      nextLabel.textContent = 'Bạn đã đạt cấp bậc VIP cao nhất (VIP 5 - Giảm 10%)!';
     }
 
     const depBody = document.getElementById('depositHistoryBody');
     if (userDeposits.length === 0) {
-      depBody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);text-align:center">Chưa có giao dịch nạp tiền nào.</td></tr>';
+      depBody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);text-align:center">Chưa có biến động số dư nào.</td></tr>';
     } else {
       depBody.innerHTML = userDeposits
         .map((d) => {
@@ -1142,17 +1190,22 @@
       ordBody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center">Bạn chưa có đơn hàng nào.</td></tr>';
     } else {
       ordBody.innerHTML = userOrders
-        .map(
-          (o) => `
+        .map((o) => {
+          const ordCls = String(o.status).includes('Hoàn thành')
+            ? 'status-success'
+            : String(o.status).includes('Đã hủy')
+            ? 'status-rejected'
+            : 'status-pending';
+          return `
           <tr>
             <td><code>${escapeHtml(o.orderId)}</code></td>
             <td><strong>${escapeHtml(o.productName)}</strong><br><span style="font-size:12px;color:var(--text-sub)">${escapeHtml(o.variantName)} (x${o.qty})</span></td>
             <td>${escapeHtml(o.zalo)}</td>
             <td style="font-weight:700;color:var(--price-color)">${formatVnd(o.total)}</td>
             <td>${escapeHtml(o.createdAt)}</td>
-            <td><span class="status-badge status-pending">${escapeHtml(o.status)}</span></td>
-          </tr>`
-        )
+            <td><span class="status-badge ${ordCls}">${escapeHtml(o.status)}</span></td>
+          </tr>`;
+        })
         .join('');
     }
   }

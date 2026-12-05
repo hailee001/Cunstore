@@ -34,6 +34,7 @@ window.PRODUCTS = [
   {
     id: 'discord-nitro',
     name: 'Discord Nitro',
+    image: 'assets/images/nitro.jpg',
     group: 'account',
     category: 'Giải trí & Cộng đồng',
     badge: 'Phổ biến',
@@ -51,6 +52,7 @@ window.PRODUCTS = [
   {
     id: 'spotify-premium',
     name: 'Spotify Premium',
+    image: 'assets/images/spotify.jpg',
     group: 'account',
     category: 'Âm nhạc',
     badge: 'Sale',
@@ -66,6 +68,7 @@ window.PRODUCTS = [
   {
     id: 'youtube-premium',
     name: 'YouTube Premium',
+    image: 'assets/images/youtube.jpg',
     group: 'account',
     category: 'Video & Nhạc',
     badge: 'Sale',
@@ -82,6 +85,7 @@ window.PRODUCTS = [
   {
     id: 'netflix-premium',
     name: 'Netflix Premium',
+    image: 'assets/images/Netflix.jpg',
     group: 'account',
     category: 'Phim ảnh 4K',
     badge: 'Hot',
@@ -97,6 +101,7 @@ window.PRODUCTS = [
   {
     id: 'locket-gold',
     name: 'Locket Gold',
+    image: 'assets/images/locket.jpg',
     group: 'account',
     category: 'Mạng xã hội & Combo',
     badge: 'Bán chạy',
@@ -115,6 +120,7 @@ window.PRODUCTS = [
   {
     id: 'canva-pro',
     name: 'Canva Pro',
+    image: 'assets/images/canva.jpg',
     group: 'account',
     category: 'Thiết kế',
     badge: 'Đề xuất',
@@ -131,6 +137,7 @@ window.PRODUCTS = [
   {
     id: 'capcut-pro',
     name: 'CapCut Pro',
+    image: 'assets/images/capcut.jpg',
     group: 'account',
     category: 'Chỉnh sửa Video',
     badge: 'Giá tốt',
@@ -148,6 +155,7 @@ window.PRODUCTS = [
   {
     id: 'ai-tools',
     name: 'AI & Trí Tuệ Nhân Tạo',
+    image: 'assets/images/chatgpt.jpg',
     group: 'account',
     category: 'Công nghệ AI',
     badge: 'Xu hướng',
@@ -166,6 +174,7 @@ window.PRODUCTS = [
   {
     id: 'gemini-office',
     name: 'Google Gemini & Office',
+    image: 'assets/images/anhoffice365.jpg',
     group: 'account',
     category: 'Làm việc & Học tập',
     badge: 'Ổn định',
@@ -184,6 +193,7 @@ window.PRODUCTS = [
   {
     id: 'photo-video-apps',
     name: 'App Chỉnh Ảnh & Video',
+    image: 'assets/images/meitu.jpg',
     group: 'account',
     category: 'Nhiếp ảnh & Beauty',
     badge: 'VIP',
@@ -239,6 +249,22 @@ window.BUFF_SERVICES = [
       { id: 'ig-follow-tay', name: 'Theo dõi Tây Instagram', unit: 'theo dõi', price: 45, minQty: 100, status: 'active' },
       { id: 'ig-follow-viet', name: 'Theo dõi Việt Instagram', unit: 'theo dõi', price: 80, minQty: 50, status: 'active' },
       { id: 'ig-view', name: 'Buff View Instagram', unit: 'view', price: 3, minQty: 500, status: 'active' }
+    ]
+  }
+  ,{
+    id: 'buff-lien-quan',
+    platform: 'Sự kiện Liên Quân',
+    badge: 'Coming soon',
+    shortDesc: 'Hỗ trợ chạy sự kiện Liên Quân Mobile tự động, an toàn, không khóa acc.',
+    items: [
+      {
+        id: 'lq-chung-suc',
+        name: 'Buff Chung Sức Liên Quân',
+        price: 0,
+        unit: 'lượt',
+        minQty: 1,
+        status: 'coming_soon'
+      }
     ]
   }
 ];

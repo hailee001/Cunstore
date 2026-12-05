@@ -1186,3 +1186,121 @@ body {
   .header-inner { padding: 10px 14px; }
   .sort-select { width: 100%; }
 }
+/* Hình nền meme con chó cho khung Bảng giá Cún Store đầu trang */
+#view-home > section:first-child,
+#view-home > div:first-child,
+.hero-banner,
+.hero-card,
+.store-hero {
+  background-image: linear-gradient(
+      90deg,
+      rgba(10, 14, 24, 0.90) 0%,
+      rgba(10, 14, 24, 0.72) 55%,
+      rgba(10, 14, 24, 0.55) 100%
+    ),
+    url('../images/doge-bg.jpg') !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+}
+
+/* Chữ luôn sáng rõ trên nền ảnh */
+#view-home > section:first-child h1,
+#view-home > section:first-child h2,
+#view-home > div:first-child h1,
+#view-home > div:first-child h2 {
+  color: #ffffff !important;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+#view-home > section:first-child p,
+#view-home > div:first-child p {
+  color: #e2e8f0 !important;
+}
+
+/* Ảnh minh họa từng sản phẩm */
+.product-cover-wrap {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 14px 16px;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* Tự động bỏ padding khi bên trong là ảnh thật để ảnh tràn viền và bo góc */
+.product-cover-wrap:has(.product-cover-img) {
+  padding: 0;
+}
+
+.product-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+.product-cover-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+  color: #fff;
+}
+
+.product-cover-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.product-cover-sub {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-top: 3px;
+}
+/* Căn đều chiều cao các thẻ sản phẩm theo hàng ngang */
+#productsGrid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 992px) {
+  #productsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  #productsGrid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.product-card {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  margin-bottom: 0 !important;
+}
+
+/* Đẩy phần Giá từ + nút Mua ngay xuống sát đáy thẻ */
+.product-card .card-footer {
+  margin-top: auto !important;
+  padding-top: 14px !important;
+}
