@@ -103,11 +103,11 @@ function nowVn() {
 
 function calcVipInfo(totalDeposited) {
   const total = Number(totalDeposited || 0);
-  if (total >= 2000000) return { level: 5, role: 'VIP 5', discountPct: 2 };
-  if (total >= 1500000) return { level: 4, role: 'VIP 4', discountPct: 1.5 };
-  if (total >= 1000000) return { level: 3, role: 'VIP 3', discountPct: 1.2 };
-  if (total >= 500000) return { level: 2, role: 'VIP 2', discountPct: 1 };
-  if (total >= 100000) return { level: 1, role: 'VIP 1', discountPct: 0.5 };
+  if (total >= 3000000) return { level: 5, role: 'VIP 5', discountPct: 1.5 };
+  if (total >= 2000000) return { level: 4, role: 'VIP 4', discountPct: 1.2 };
+  if (total >= 1500000) return { level: 3, role: 'VIP 3', discountPct: 1 };
+  if (total >= 1000000) return { level: 2, role: 'VIP 2', discountPct: 0.5 };
+  if (total >= 300000) return { level: 1, role: 'VIP 1', discountPct: 0.2 };
   return { level: 0, role: 'Tập sự', discountPct: 0 };
 }
 
