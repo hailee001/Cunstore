@@ -62,7 +62,7 @@ const CATALOG_SUMMARY = [
     { id: 'go-gem-18m-2', name: 'Gemini AI Pro 18 tháng', price: 179000 },
     { id: 'go-ai-plus-12m', name: 'Google AI Plus 12 tháng', price: 189000 },
     { id: 'go-ai-pro-12m', name: 'Google AI Pro 12 tháng', price: 250000 },
-    { id: 'go-off-365', name: 'Office 365 1 năm', price: 250000 },
+    { id: 'go-off-365', name: 'Office 365 1 năm', price: 300000 },
     { id: 'go-off-perm', name: 'Office vĩnh viễn crack', price: 350000 }
   ]},
   { id: 'photo-video-apps', name: 'App Chỉnh Ảnh & Video', items: [
