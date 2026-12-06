@@ -842,7 +842,7 @@ export default async function handler(req, res) {
 
       return res.status(200).json({ ok: true, user: sanitizeUser(user) });
     }
-    
+
     // ================= WEB API: UPDATE AVATAR =================
     if (body.type === 'update_avatar') {
       const username = String(body.username || '').trim().toLowerCase();
