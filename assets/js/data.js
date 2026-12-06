@@ -167,7 +167,7 @@ window.PRODUCTS = [
     deliveryNote: 'Bảo hành đầy đủ theo thời hạn gói đã chọn.',
     variants: [
       { id: 'ai-super-grok', name: 'Super Grok 1 tháng (Dùng tài khoản được cấp)', price: 180000, tag: 'Mới' },
-      { id: 'ai-claude-pro', name: 'Claude Pro (HẾT HÀNG / BỊ QUÉT CĂNG)', price: 0, tag: 'HẾT HÀNG', outOfStock: true },
+      { id: 'ai-claude-pro', name: 'Claude Pro', price: 0, tag: 'HẾT HÀNG', outOfStock: true },
       { id: 'ai-muse-buff', name: 'Buff 1 tỷ token Muse AI cho TK chính chủ', price: 39000, tag: '' },
       { id: 'ai-muse-acc', name: 'Muse AI 1 tỷ token', price: 79000, tag: 'Sale' },
       { id: 'ai-gpt-go', name: 'ChatGPT GO 1 tháng (bảo hành full)', price: 80000, tag: 'Bảo hành' },
@@ -190,7 +190,7 @@ window.PRODUCTS = [
       { id: 'go-gem-18m-1', name: 'Gemini Pro 18 tháng nâng chính chủ', price: 129000, tag: 'Sale' },
       { id: 'go-gem-18m-2', name: 'Gemini Google AI Pro 18 tháng (nâng chính chủ)', price: 179000, tag: 'Sale' },
       { id: 'go-ai-plus-12m', name: 'Gói Google AI Plus 12 tháng nâng chính chủ', price: 189000, tag: 'Khuyến dùng' },
-      { id: 'go-ai-pro-12m', name: 'Gói Google AI Pro 12 tháng nâng chính chủ', price: 250000, tag: 'Siêu ổn định' },
+      { id: 'go-ai-pro-12m', name: 'Gói Google AI Pro 12 tháng nâng chính chủ', price: 300000, tag: 'Siêu ổn định' },
       { id: 'go-off-365', name: 'Office 365: 1 năm', price: 250000, tag: '' },
       { id: 'go-off-perm', name: 'Office vĩnh viễn crack', price: 350000, tag: '' }
     ]
