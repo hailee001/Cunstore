@@ -601,36 +601,36 @@
   }
 
 function renderModalVariants() {
-    const listEl = document.getElementById('modalVariantList');
-    if (!listEl || !state.selectedProduct) return;
+  const listEl = document.getElementById('modalVariantList');
+  if (!listEl || !state.selectedProduct) return;
 
-    listEl.innerHTML = state.selectedProduct.variants
-      .map((v) => {
-        const isSelected = v.id === state.selectedVariantId;
-        const price = getEffectivePrice(v.id, v.price);
-        let rightLabel = formatVnd(price);
-        if (v.outOfStock) rightLabel = 'HẾT HÀNG';
-        else if (v.contactOnly) rightLabel = 'IB Zalo Admin';
+  listEl.innerHTML = state.selectedProduct.variants
+    .map((v) => {
+      const isSelected = v.id === state.selectedVariantId;
+      const price = getEffectivePrice(v.id, v.price);
+      let rightLabel = formatVnd(price);
+      if (v.outOfStock) rightLabel = 'HẾT HÀNG';
+      else if (v.contactOnly) rightLabel = 'IB Zalo Admin';
 
-        return `
-        <div class="variant-option ${isSelected ? 'selected' : ''} ${v.outOfStock ? 'is-oos' : ''}" data-variant="${escapeHtml(v.id)}">
-          <div style="font-weight:600;font-size:13.5px">
-            ${escapeHtml(v.name)}
-            ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
-          </div>
-          <div style="font-weight:800;color:${v.outOfStock ? 'var(--danger)' : 'var(--price-color)'};white-space:nowrap">${rightLabel}</div>
-        </div>`;
-      })
-      .join('');
+      return `
+      <div class="variant-option ${isSelected ? 'selected' : ''} ${v.outOfStock ? 'is-oos' : ''}" data-variant="${escapeHtml(v.id)}">
+        <div style="font-weight:600;font-size:13.5px">
+          ${escapeHtml(v.name)}
+          ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
+        </div>
+        <div style="font-weight:800;color:${v.outOfStock ? 'var(--danger)' : 'var(--price-color)'};white-space:nowrap">${rightLabel}</div>
+      </div>`;
+    })
+    .join('');
 
-    listEl.querySelectorAll('[data-variant]').forEach((el) => {
-      el.addEventListener('click', () => {
-        state.selectedVariantId = el.dataset.variant;
-        renderModalVariants();
-        updateOrderSummary();
-      });
+  listEl.querySelectorAll('[data-variant]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.selectedVariantId = el.dataset.variant;
+      renderModalVariants();
+      updateOrderSummary();
     });
-  }
+  });
+}
 
 function updateOrderSummary() {
   if (!state.selectedProduct) return;
