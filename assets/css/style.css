@@ -1304,3 +1304,148 @@ body {
   margin-top: auto !important;
   padding-top: 14px !important;
 }
+/* ================= HIỆU ỨNG NÚT BẤM CHUYÊN NGHIỆP ================= */
+.btn,
+.pill-btn,
+.buff-tab,
+[data-preset] {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.22s ease,
+              background-color 0.2s ease,
+              border-color 0.2s ease !important;
+  user-select: none;
+}
+
+.btn:hover:not(:disabled),
+.pill-btn:hover,
+.buff-tab:hover,
+[data-preset]:hover {
+  transform: translateY(-2px);
+}
+
+.btn:active:not(:disabled),
+.pill-btn:active,
+.buff-tab:active,
+[data-preset]:active {
+  transform: translateY(1px) scale(0.97) !important;
+}
+
+/* Ánh sáng lướt qua nút chính (Primary) */
+.btn-primary:not(:disabled) {
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 7px 22px rgba(37, 99, 235, 0.52);
+}
+
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    120deg,
+    transparent,
+    rgba(255, 255, 255, 0.32),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.btn-primary:hover:not(:disabled)::after {
+  left: 140%;
+}
+
+/* ================= AVATAR KHÁCH HÀNG & GÓI HẾT HÀNG ================= */
+.avatar-editable {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.avatar-editable:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatar-edit-badge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  padding: 3px 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.avatar-editable:hover .avatar-edit-badge {
+  opacity: 1;
+}
+
+.header-mini-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-right: 6px;
+}
+
+.header-mini-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+#headerAuthBtn {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Trạng thái Hết hàng & IB Zalo */
+.variant-out-of-stock {
+  opacity: 0.65;
+}
+
+.variant-out-of-stock .variant-row-price {
+  color: #ef4444 !important;
+  font-weight: 800;
+}
+
+.variant-contact-only .variant-row-price {
+  color: #38bdf8 !important;
+  font-weight: 700;
+}
+
+.mini-tag.tag-danger {
+  background: rgba(239, 68, 68, 0.18) !important;
+  color: #f87171 !important;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}

@@ -2,12 +2,14 @@
 // Biến môi trường: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
 const CATALOG_SUMMARY = [
-  { id: 'discord-nitro', name: 'Discord Nitro', items: [
+  { id: 'discord-nitro', name: 'Discord Nitro & Deco', items: [
     { id: 'dn-boost-1m', name: 'Nitro Boost 1 tháng', price: 90000 },
     { id: 'dn-boost-2m', name: 'Nitro Boost 2 tháng', price: 115000 },
     { id: 'dn-boost-1y', name: 'Nitro Boost 1 năm', price: 850000 },
     { id: 'dn-basic-1m', name: 'Nitro Basic 1 tháng', price: 35000 },
-    { id: 'dn-basic-1y', name: 'Nitro Basic 1 năm', price: 350000 }
+    { id: 'dn-basic-1y', name: 'Nitro Basic 1 năm', price: 350000 },
+    { id: 'dn-server-1m', name: 'Boost Server 1 tháng', price: 180000 },
+    { id: 'dn-server-3m', name: 'Boost Server 3 tháng', price: 400000 }
   ]},
   { id: 'spotify-premium', name: 'Spotify Premium', items: [
     { id: 'sp-1m', name: 'Spotify 1 tháng chính chủ', price: 53000 },
@@ -46,7 +48,8 @@ const CATALOG_SUMMARY = [
     { id: 'cc-1m-up', name: 'CapCut Pro 1 tháng chính chủ', price: 130000 },
     { id: 'cc-1y', name: 'CapCut Pro 1 năm', price: 900000 }
   ]},
-  { id: 'ai-tools', name: 'AI & Trí Tuệ Nhân Tạo', items: [
+{ id: 'ai-tools', name: 'AI & Trí Tuệ Nhân Tạo', items: [
+    { id: 'ai-super-grok', name: 'Super Grok 1 tháng (tài khoản cấp)', price: 180000 },
     { id: 'ai-muse-buff', name: 'Buff 1 tỷ token Muse AI', price: 39000 },
     { id: 'ai-muse-acc', name: 'Muse AI 1 tỷ token', price: 79000 },
     { id: 'ai-gpt-go', name: 'ChatGPT GO 1 tháng', price: 80000 },
@@ -102,9 +105,9 @@ function calcVipInfo(totalDeposited) {
   const total = Number(totalDeposited || 0);
   if (total >= 2000000) return { level: 5, role: 'VIP 5', discountPct: 2 };
   if (total >= 1500000) return { level: 4, role: 'VIP 4', discountPct: 1.5 };
-  if (total >= 1000000) return { level: 3, role: 'VIP 3', discountPct: 1.5 };
+  if (total >= 1000000) return { level: 3, role: 'VIP 3', discountPct: 1.2 };
   if (total >= 500000) return { level: 2, role: 'VIP 2', discountPct: 1 };
-  if (total >= 100000) return { level: 1, role: 'VIP 1', discountPct: 1 };
+  if (total >= 100000) return { level: 1, role: 'VIP 1', discountPct: 0.5 };
   return { level: 0, role: 'Tập sự', discountPct: 0 };
 }
 
@@ -152,6 +155,7 @@ function sanitizeUser(u) {
     username: u.username,
     fullName: u.full_name || u.username,
     phone: u.phone || '',
+    avatarUrl: u.avatar_url || '',
     balance: Number(u.balance || 0),
     totalDeposited: Number(u.total_deposited || 0),
     role: vip.role,
@@ -837,6 +841,28 @@ export default async function handler(req, res) {
       }
 
       return res.status(200).json({ ok: true, user: sanitizeUser(user) });
+    }
+    
+    // ================= WEB API: UPDATE AVATAR =================
+    if (body.type === 'update_avatar') {
+      const username = String(body.username || '').trim().toLowerCase();
+      const avatarUrl = String(body.avatarUrl || '');
+      if (!username || !avatarUrl) {
+        return res.status(400).json({ ok: false, error: 'Thiếu dữ liệu ảnh đại diện.' });
+      }
+      if (avatarUrl.length > 350000) {
+        return res.status(400).json({ ok: false, error: 'Ảnh quá lớn, vui lòng chọn ảnh nhẹ hơn.' });
+      }
+
+      const updated = await sbFetch(`users?username=eq.${encodeURIComponent(username)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ avatar_url: avatarUrl })
+      });
+
+      if (!updated || !updated.length) {
+        return res.status(404).json({ ok: false, error: 'Không tìm thấy tài khoản.' });
+      }
+      return res.status(200).json({ ok: true, user: sanitizeUser(updated[0]) });
     }
 
     // ================= WEB API: REDEEM GIFTCODE =================
