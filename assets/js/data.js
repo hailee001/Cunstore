@@ -46,7 +46,10 @@ window.PRODUCTS = [
       { id: 'dn-boost-2m', name: 'Nitro Boost 2 tháng', price: 115000, tag: '' },
       { id: 'dn-boost-1y', name: 'Nitro Boost 1 năm', price: 850000, tag: 'Tiết kiệm' },
       { id: 'dn-basic-1m', name: 'Nitro Basic 1 tháng (Dạng Login)', price: 35000, tag: 'Giá rẻ' },
-      { id: 'dn-basic-1y', name: 'Nitro Basic 1 năm (Dạng Login)', price: 350000, tag: '' }
+      { id: 'dn-basic-1y', name: 'Nitro Basic 1 năm (Dạng Login)', price: 350000, tag: '' },
+      { id: 'dn-deco', name: 'Discord Deco (Trang trí Avatar/Profile)', price: 0, tag: 'IB Zalo Admin', contactOnly: true },
+      { id: 'dn-server-1m', name: 'Boost Server Discord 1 tháng', price: 180000, tag: 'Mới' },
+      { id: 'dn-server-3m', name: 'Boost Server Discord 3 tháng', price: 400000, tag: 'Tiết kiệm' }
     ]
   },
   {
@@ -163,6 +166,8 @@ window.PRODUCTS = [
     shortDesc: 'ChatGPT Plus, ChatGPT GO và Muse AI dung lượng token lớn cho học tập, làm việc.',
     deliveryNote: 'Bảo hành đầy đủ theo thời hạn gói đã chọn.',
     variants: [
+      { id: 'ai-super-grok', name: 'Super Grok 1 tháng (Dùng tài khoản được cấp)', price: 180000, tag: 'Mới' },
+      { id: 'ai-claude-pro', name: 'Claude Pro (HẾT HÀNG / BỊ QUÉT CĂNG)', price: 0, tag: 'HẾT HÀNG', outOfStock: true },
       { id: 'ai-muse-buff', name: 'Buff 1 tỷ token Muse AI cho TK chính chủ', price: 39000, tag: '' },
       { id: 'ai-muse-acc', name: 'Muse AI 1 tỷ token', price: 79000, tag: 'Sale' },
       { id: 'ai-gpt-go', name: 'ChatGPT GO 1 tháng (bảo hành full)', price: 80000, tag: 'Bảo hành' },

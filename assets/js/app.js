@@ -217,7 +217,7 @@
     const total = Number(totalDeposited || 0);
     if (total >= 2000000) return 2;
     if (total >= 1500000) return 1.5;
-    if (total >= 1000000) return 1.5;
+    if (total >= 1000000) return 1.2;
     if (total >= 500000) return 1;
     if (total >= 100000) return 0.5;
     return 0;
@@ -353,7 +353,11 @@
       rankPill.textContent = rankInfo.discountPct > 0
         ? `${rankInfo.current.name} (-${rankInfo.discountPct}%)`
         : rankInfo.current.name;
-      authBtn.textContent = state.currentUser.fullName.split(' ').slice(-2).join(' ');
+      const shortName = (state.currentUser.fullName || state.currentUser.username).split(' ').slice(-2).join(' ');
+      const miniAvatar = state.currentUser.avatarUrl
+  ? `<img src="${escapeHtml(state.currentUser.avatarUrl)}" alt="" class="header-mini-avatar">`
+  : `<span class="header-mini-initial">${escapeHtml(shortName.charAt(0).toUpperCase())}</span>`;
+      authBtn.innerHTML = `${miniAvatar}<span>${escapeHtml(shortName)}</span>`;
       authBtn.className = 'btn btn-secondary btn-sm';
       authBtn.onclick = () => switchView('profile');
     } else {
@@ -458,21 +462,33 @@
     emptyEl.style.display = 'none';
     grid.innerHTML = list
       .map((product) => {
-        const prices = product.variants.map((v) => getEffectivePrice(v.id, v.price));
+       const activePrices = product.variants
+          .filter((v) => !v.outOfStock && !v.contactOnly)
+          .map((v) => getEffectivePrice(v.id, v.price));
+        const prices = activePrices.length ? activePrices : [0];
         const minP = Math.min(...prices);
         const maxP = Math.max(...prices);
-        const rangeText = minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} – ${formatVnd(maxP)}`;
+        const rangeText = minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} - ${formatVnd(maxP)}`;
 
         const variantRows = product.variants
           .map((v) => {
             const price = getEffectivePrice(v.id, v.price);
+            let priceLabel = formatVnd(price);
+            let rowExtraClass = '';
+            if (v.outOfStock) {
+              priceLabel = 'HẾT HÀNG';
+              rowExtraClass = 'variant-out-of-stock';
+            } else if (v.contactOnly) {
+              priceLabel = 'IB Zalo Admin';
+              rowExtraClass = 'variant-contact-only';
+            }
             return `
-            <div class="variant-row" data-buy="${escapeHtml(product.id)}" data-variant="${escapeHtml(v.id)}">
+            <div class="variant-row ${rowExtraClass}" data-buy="${escapeHtml(product.id)}" data-variant="${escapeHtml(v.id)}">
               <div class="variant-row-name">
                 ${escapeHtml(v.name)}
-                ${v.tag ? `<span class="mini-tag">${escapeHtml(v.tag)}</span>` : ''}
+                ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
               </div>
-              <div class="variant-row-price">${formatVnd(price)}</div>
+              <div class="variant-row-price">${priceLabel}</div>
             </div>`;
           })
           .join('');
@@ -584,7 +600,7 @@
     document.getElementById('productModal').classList.add('open');
   }
 
-  function renderModalVariants() {
+function renderModalVariants() {
     const listEl = document.getElementById('modalVariantList');
     if (!listEl || !state.selectedProduct) return;
 
@@ -592,13 +608,17 @@
       .map((v) => {
         const isSelected = v.id === state.selectedVariantId;
         const price = getEffectivePrice(v.id, v.price);
+        let rightLabel = formatVnd(price);
+        if (v.outOfStock) rightLabel = 'HẾT HÀNG';
+        else if (v.contactOnly) rightLabel = 'IB Zalo Admin';
+
         return `
-        <div class="variant-option ${isSelected ? 'selected' : ''}" data-variant="${escapeHtml(v.id)}">
+        <div class="variant-option ${isSelected ? 'selected' : ''} ${v.outOfStock ? 'is-oos' : ''}" data-variant="${escapeHtml(v.id)}">
           <div style="font-weight:600;font-size:13.5px">
             ${escapeHtml(v.name)}
-            ${v.tag ? `<span class="mini-tag">${escapeHtml(v.tag)}</span>` : ''}
+            ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
           </div>
-          <div style="font-weight:800;color:var(--price-color);white-space:nowrap">${formatVnd(price)}</div>
+          <div style="font-weight:800;color:${v.outOfStock ? 'var(--danger)' : 'var(--price-color)'};white-space:nowrap">${rightLabel}</div>
         </div>`;
       })
       .join('');
@@ -612,21 +632,51 @@
     });
   }
 
-  function updateOrderSummary() {
-    if (!state.selectedProduct) return;
-    const variant = state.selectedProduct.variants.find((v) => v.id === state.selectedVariantId);
-    const price = variant ? getEffectivePrice(variant.id, variant.price) : 0;
-    const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
-    const rawTotal = price * qty;
-    const { finalTotal, discountPct } = applyVipDiscount(rawTotal);
+function updateOrderSummary() {
+  if (!state.selectedProduct) return;
+  const variant = state.selectedProduct.variants.find((v) => v.id === state.selectedVariantId);
+  const submitBtn = document.querySelector('#orderForm button[type="submit"]');
+  const totalEl = document.getElementById('orderTotalDisplay');
+  const balanceHint = document.getElementById('orderBalanceHint');
+  const topupShortcut = document.getElementById('orderTopupShortcut');
 
-    const totalEl = document.getElementById('orderTotalDisplay');
-    totalEl.textContent = discountPct > 0
-      ? `${formatVnd(finalTotal)} (Đã giảm ${discountPct}% VIP)`
-      : formatVnd(finalTotal);
+  if (variant?.outOfStock) {
+    totalEl.textContent = 'HẾT HÀNG / BỊ QUÉT CĂNG';
+    balanceHint.textContent = 'Gói dịch vụ này hiện đang tạm ngưng cung cấp do quét tài khoản.';
+    balanceHint.style.color = 'var(--danger)';
+    topupShortcut.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Tạm hết hàng';
+    }
+    return;
+  }
 
-    const balanceHint = document.getElementById('orderBalanceHint');
-    const topupShortcut = document.getElementById('orderTopupShortcut');
+  if (variant?.contactOnly) {
+    totalEl.textContent = 'IB Zalo Admin báo giá';
+    balanceHint.textContent = `Nhắn trực tiếp Zalo ${window.STORE_CONFIG.zaloPhone} kèm mẫu Deco bạn muốn đặt.`;
+    balanceHint.style.color = 'var(--primary)';
+    topupShortcut.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Sao chép SĐT Zalo Admin';
+    }
+    return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Xác nhận mua';
+  }
+
+  const price = variant ? getEffectivePrice(variant.id, variant.price) : 0;
+  const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
+  const rawTotal = price * qty;
+  const { finalTotal, discountPct } = applyVipDiscount(rawTotal);
+
+  totalEl.textContent = discountPct > 0
+    ? `${formatVnd(finalTotal)} (Đã giảm ${discountPct}% VIP)`
+    : formatVnd(finalTotal);
 
     if (!state.currentUser) {
       balanceHint.textContent = 'Vui lòng đăng nhập để thanh toán bằng số dư tài khoản.';
@@ -665,6 +715,14 @@
 
     const variant = state.selectedProduct?.variants.find((v) => v.id === state.selectedVariantId);
     if (!variant) return;
+    if (variant.outOfStock) {
+    showToast('Gói này hiện đang hết hàng.', 'error');
+    return;
+  }
+  if (variant.contactOnly) {
+    copyText(window.STORE_CONFIG.zaloPhone, 'Zalo Admin');
+    return;
+  }
 
     const price = getEffectivePrice(variant.id, variant.price);
     const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
@@ -1112,7 +1170,80 @@
 
     showToast('Đã tạo yêu cầu nạp tiền. Đang chờ Admin duyệt qua Telegram.', 'info');
   }
+function compressImageToDataUrl(file, maxSize = 240, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let w = img.width;
+          let h = img.height;
+          if (w > h) {
+            if (w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+          } else {
+            if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = ev.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
 
+  async function handleAvatarUpload(file) {
+    if (!file || !state.currentUser) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP).', 'error');
+      return;
+    }
+
+    try {
+      showToast('Đang xử lý và lưu ảnh đại diện...', 'info');
+      const dataUrl = await compressImageToDataUrl(file, 256, 0.82);
+
+      const res = await fetch(window.STORE_CONFIG.apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'update_avatar',
+          username: state.currentUser.username,
+          avatarUrl: dataUrl
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'Không thể lưu ảnh đại diện.', 'error');
+        return;
+      }
+
+      state.currentUser = data.user;
+      state.db.users[data.user.username] = data.user;
+      saveDb(state.db);
+      renderHeader();
+      renderProfile();
+      showToast('Đã cập nhật ảnh đại diện mới!', 'success');
+    } catch {
+      showToast('Lỗi xử lý ảnh đại diện.', 'error');
+    }
+  }
+
+  function applyAvatarToElement(el, user, editable = false) {
+    if (!el || !user) return;
+    const initial = (user.fullName || user.username || 'U').charAt(0).toUpperCase();
+    if (user.avatarUrl) {
+      el.innerHTML = `<img src="${escapeHtml(user.avatarUrl)}" alt="Avatar" class="user-avatar-img">${editable ? '<span class="avatar-edit-badge">Đổi ảnh</span>' : ''}`;
+    } else {
+      el.innerHTML = `<span>${escapeHtml(initial)}</span>${editable ? '<span class="avatar-edit-badge">Đổi ảnh</span>' : ''}`;
+    }
+  }
   // Profile ("Tôi")
   function renderProfile() {
     const authGuard = document.getElementById('profileAuthGuard');
@@ -1132,7 +1263,10 @@
     const userDeposits = state.db.deposits.filter((d) => d.username === u.username);
     const userOrders = state.db.orders.filter((o) => o.username === u.username);
 
-    document.getElementById('profAvatar').textContent = u.fullName.charAt(0).toUpperCase();
+    const profAvatarEl = document.getElementById('profAvatar');
+    profAvatarEl.classList.add('avatar-editable');
+    profAvatarEl.title = 'Bấm để thay đổi ảnh đại diện';
+    applyAvatarToElement(profAvatarEl, u, true);
     document.getElementById('profName').textContent = u.fullName;
     document.getElementById('profRankBadge').textContent = rankInfo.discountPct > 0
       ? `${rankInfo.current.name} (Giảm ${rankInfo.discountPct}%)`
@@ -1366,10 +1500,26 @@
       e.target.value = '';
     });
 
-    document.getElementById('copyZaloSupportBtn').addEventListener('click', () =>
-      copyText(window.STORE_CONFIG.zaloPhone, 'Zalo Admin')
-    );
-  }
+  document.getElementById('copyZaloSupportBtn').addEventListener('click', () =>
+    copyText(window.STORE_CONFIG.zaloPhone, 'Zalo Admin')
+  );
 
-  window.addEventListener('DOMContentLoaded', init);
+  const avatarInput = document.createElement('input');
+  avatarInput.type = 'file';
+  avatarInput.accept = 'image/*';
+  avatarInput.style.display = 'none';
+  document.body.appendChild(avatarInput);
+  avatarInput.addEventListener('change', (e) => {
+    if (e.target.files?.[0]) handleAvatarUpload(e.target.files[0]);
+    e.target.value = '';
+  });
+  const profAvatarEl = document.getElementById('profAvatar');
+  if (profAvatarEl) {
+    profAvatarEl.addEventListener('click', () => {
+      if (state.currentUser) avatarInput.click();
+    });
+  }
+}
+
+window.addEventListener('DOMContentLoaded', init);
 })();
