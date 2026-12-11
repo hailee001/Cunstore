@@ -1,6 +1,7 @@
 // Vercel Serverless Function: Cún Store Full Suite (Telegram Bot + Supabase + VIP Discount + Order Management)
 // Biến môi trường: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
-
+import pushModule from './push.js';
+const { sendPushToUser } = pushModule;
 const CATALOG_SUMMARY = [
   { id: 'discord-nitro', name: 'Discord Nitro & Deco', items: [
     { id: 'dn-boost-1m', name: 'Nitro Boost 1 tháng', price: 90000 },
@@ -107,7 +108,7 @@ function calcVipInfo(totalDeposited) {
   if (total >= 2000000) return { level: 4, role: 'VIP 4', discountPct: 1.2 };
   if (total >= 1500000) return { level: 3, role: 'VIP 3', discountPct: 1 };
   if (total >= 1000000) return { level: 2, role: 'VIP 2', discountPct: 0.5 };
-  if (total >= 300000) return { level: 1, role: 'VIP 1', discountPct: 0.2 };
+  if (total >= 500000) return { level: 1, role: 'VIP 1', discountPct: 0.2 };
   return { level: 0, role: 'Tập sự', discountPct: 0 };
 }
 
@@ -359,6 +360,69 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({ ok: true });
       }
+
+      if (text.startsWith('/taocode')) {
+    const parts = text.trim().split(/\s+/);
+    if (parts.length < 3) {
+      await tgApi('sendMessage', {
+        chat_id: chatId,
+        text:
+          '<b>Cú pháp tạo Giftcode:</b>\n' +
+          '• Giảm theo %: <code>/taocode SALE20 20% 50000 10</code> (Mã | % giảm | Giảm tối đa | Lượt)\n' +
+          '• Cộng số dư: <code>/taocode CUN50K 50000 10</code> (Mã | Số tiền | Lượt)',
+        parse_mode: 'HTML'
+      });
+      return res.status(200).json({ ok: true });
+    }
+
+    const code = parts[1].toUpperCase();
+    const rawVal = parts[2];
+    const isPercent = rawVal.endsWith('%');
+
+    let storedAmount = 0;
+    let maxUses = 10;
+    let replyText = '';
+
+    if (isPercent) {
+      const pct = Math.min(100, Math.max(1, parseInt(rawVal.replace('%', ''), 10) || 10));
+      const maxDiscount = Math.max(1000, parseInt(parts[3], 10) || 50000);
+      maxUses = Math.max(1, parseInt(parts[4], 10) || 10);
+      // Mã hóa giảm % vào cột amount sẵn có trên Supabase (không cần sửa bảng)
+      storedAmount = -(pct * 1000000 + Math.floor(maxDiscount / 1000));
+      replyText =
+        `✅ <b>ĐÃ TẠO GIFTCODE GIẢM %</b>\n` +
+        `• Mã: <code>${code}</code>\n` +
+        `• Mức giảm: <b>${pct}%</b> (tối đa ${maxDiscount.toLocaleString('vi-VN')}đ)\n` +
+        `• Số lượt: <b>${maxUses} lượt</b>`;
+    } else {
+      storedAmount = Math.max(1000, parseInt(rawVal, 10) || 0);
+      maxUses = Math.max(1, parseInt(parts[3], 10) || 10);
+      replyText =
+        `✅ <b>ĐÃ TẠO GIFTCODE CỘNG SỐ DƯ</b>\n` +
+        `• Mã: <code>${code}</code>\n` +
+        `• Giá trị: <b>+${storedAmount.toLocaleString('vi-VN')}đ</b>\n` +
+        `• Số lượt: <b>${maxUses} lượt</b>`;
+    }
+
+    await sbFetch(`giftcodes?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
+    await sbFetch('giftcodes', {
+      method: 'POST',
+      body: JSON.stringify({
+        code,
+        amount: storedAmount,
+        max_uses: maxUses,
+        used_count: 0,
+        active: true
+      })
+    });
+
+    await tgApi('sendMessage', {
+      chat_id: chatId,
+      text: replyText,
+      parse_mode: 'HTML'
+    });
+    return res.status(200).json({ ok: true });
+  }
 
       if (text === '/suagia') {
         await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' });
@@ -892,6 +956,20 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'Bạn đã sử dụng Giftcode này rồi.' });
       }
 
+      const rawGiftAmount = Number(gift.amount || 0);
+      if (rawGiftAmount < 0) {
+      const absVal = Math.abs(rawGiftAmount);
+      const percent = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
+      const maxDiscount = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
+      return res.status(200).json({
+      ok: true,
+      type: 'percent',
+      code,
+      percent,
+      maxDiscount
+   });
+ }
+
       const amount = Number(gift.amount || 0);
       const newBalance = Number(user.balance || 0) + amount;
       const newUsed = [...used, code];
@@ -973,45 +1051,90 @@ export default async function handler(req, res) {
     }
 
     // ================= WEB API: ORDER (CÓ CHIẾT KHẤU VIP + NÚT DUYỆT ĐƠN TELEGRAM) =================
-    if (body.type === 'order') {
-      const { orderId, username, productName, variantName, qty, total, zalo, targetLink, note, createdAt } = body;
-      const uname = String(username || '').trim().toLowerCase();
-      const rawTotal = Number(total || 0);
+   if (body.type === 'order') {
+    const { orderId, username, productName, variantName, qty, total, voucherCode, zalo, targetLink, note, createdAt } = body;
+    const uname = String(username || '').trim().toLowerCase();
+    const rawTotal = Number(total || 0);
+    const cleanVoucher = String(voucherCode || '').trim().toUpperCase();
 
-      const user = await getUserByUsername(uname);
-      if (!user) return res.status(404).json({ ok: false, error: 'Tài khoản không tồn tại.' });
+    const user = await getUserByUsername(uname);
+    if (!user) return res.status(404).json({ ok: false, error: 'Tài khoản không tồn tại.' });
 
-      const vip = calcVipInfo(user.total_deposited);
-      const finalTotal = Math.max(0, Math.round(rawTotal * (100 - vip.discountPct) / 100));
+    const vip = calcVipInfo(user.total_deposited);
+    const afterVip = Math.max(0, Math.round(rawTotal * (100 - vip.discountPct) / 100));
 
-      if (Number(user.balance || 0) < finalTotal) {
-        return res.status(400).json({ ok: false, error: 'Số dư tài khoản không đủ.' });
+    let voucherDisc = 0;
+    let validVoucherRow = null;
+    if (cleanVoucher) {
+      const vRows = await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}&limit=1`);
+      const vGift = vRows && vRows[0];
+      const usedList = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
+      if (vGift && vGift.active && Number(vGift.amount) < 0 && !usedList.includes(cleanVoucher)) {
+        const mUses = Number(vGift.max_uses || 0);
+        const uCount = Number(vGift.used_count || 0);
+        if (mUses === 0 || uCount < mUses) {
+          const absVal = Math.abs(Number(vGift.amount));
+          const pct = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
+          const maxD = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
+          const rawDisc = Math.floor((afterVip * pct) / 100);
+          voucherDisc = Math.min(afterVip, Math.min(rawDisc, maxD));
+          validVoucherRow = vGift;
+        }
       }
+    }
 
-      const newBalance = Number(user.balance) - finalTotal;
-      const updatedUser = await sbFetch(`users?username=eq.${encodeURIComponent(uname)}`, {
+    const finalTotal = Math.max(0, afterVip - voucherDisc);
+
+    if (Number(user.balance || 0) < finalTotal) {
+      return res.status(400).json({ ok: false, error: 'Số dư tài khoản không đủ.' });
+    }
+
+    const newBalance = Number(user.balance) - finalTotal;
+    const userPatch = { balance: newBalance };
+    if (validVoucherRow && voucherDisc > 0) {
+      const prevUsed = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
+      userPatch.used_giftcodes = [...prevUsed, cleanVoucher];
+    }
+
+    const updatedUser = await sbFetch(`users?username=eq.${encodeURIComponent(uname)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(userPatch)
+    });
+
+    if (validVoucherRow && voucherDisc > 0) {
+      const nextCount = Number(validVoucherRow.used_count || 0) + 1;
+      const mUses = Number(validVoucherRow.max_uses || 0);
+      await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ balance: newBalance })
-      });
-
-      const orderStatus = targetLink ? 'Đang chạy Buff' : 'Đang xử lý - Chờ Admin giao';
-      await sbFetch('orders', {
-        method: 'POST',
         body: JSON.stringify({
-          order_id: orderId,
-          username: uname,
-          user_rank: vip.role,
-          product_name: productName,
-          variant_name: variantName,
-          qty: Number(qty || 1),
-          total: finalTotal,
-          zalo: zalo || '',
-          target_link: targetLink || '',
-          note: note || '',
-          status: orderStatus,
-          display_time: createdAt || nowVn()
+          used_count: nextCount,
+          active: mUses === 0 || nextCount < mUses
         })
       });
+    }
+
+    const finalNote = voucherDisc > 0
+      ? `${note || ''} [Mã ${cleanVoucher}: -${voucherDisc.toLocaleString('vi-VN')}đ]`.trim()
+      : (note || '');
+
+    const orderStatus = targetLink ? 'Đang chạy Buff' : 'Đang xử lý - Chờ Admin giao';
+    await sbFetch('orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        order_id: orderId,
+        username: uname,
+        user_rank: vip.role,
+        product_name: productName,
+        variant_name: variantName,
+        qty: Number(qty || 1),
+        total: finalTotal,
+        zalo: zalo || '',
+        target_link: targetLink || '',
+        note: finalNote,
+        status: orderStatus,
+        display_time: createdAt || nowVn()
+      })
+    });
 
       // Ghi nhận sổ cái biến động số dư
       await sbFetch('transactions', {

@@ -219,7 +219,7 @@
     if (total >= 2000000) return 1.2;
     if (total >= 1500000) return 1;
     if (total >= 1000000) return 0.5;
-    if (total >= 300000) return 0.2;
+    if (total >= 500000) return 0.2;
     return 0;
   }
 
@@ -672,33 +672,61 @@ function updateOrderSummary() {
   const price = variant ? getEffectivePrice(variant.id, variant.price) : 0;
   const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
   const rawTotal = price * qty;
-  const { finalTotal, discountPct } = applyVipDiscount(rawTotal);
+  const vipRes = applyVipDiscount(rawTotal);
+  const voucher = getActivePercentVoucher();
+  const voucherDisc = computeVoucherDiscount(vipRes.finalTotal);
+  const payableTotal = Math.max(0, vipRes.finalTotal - voucherDisc);
 
-  totalEl.textContent = discountPct > 0
-    ? `${formatVnd(finalTotal)} (Đã giảm ${discountPct}% VIP)`
-    : formatVnd(finalTotal);
+  totalEl.textContent = formatVnd(payableTotal);
 
-    if (!state.currentUser) {
-      balanceHint.textContent = 'Vui lòng đăng nhập để thanh toán bằng số dư tài khoản.';
-      balanceHint.style.color = 'var(--warning)';
-      topupShortcut.style.display = 'none';
-    } else if (state.currentUser.balance < finalTotal) {
-      const missing = Math.max(10000, finalTotal - state.currentUser.balance);
-      balanceHint.textContent = `Số dư (${formatVnd(state.currentUser.balance)}) chưa đủ. Cần nạp thêm tối thiểu ${formatVnd(missing)}.`;
-      balanceHint.style.color = 'var(--danger)';
-      topupShortcut.style.display = 'inline-flex';
-      topupShortcut.onclick = () => {
-        closeProductModal();
-        state.depositAmount = missing;
-        document.getElementById('depositAmountInput').value = missing;
-        switchView('deposit');
-      };
-    } else {
-      balanceHint.textContent = `Số dư khả dụng: ${formatVnd(state.currentUser.balance)} (Đủ thanh toán)`;
-      balanceHint.style.color = 'var(--success)';
-      topupShortcut.style.display = 'none';
+  const oldVoucherPill = document.getElementById('modalVoucherPill');
+  if (oldVoucherPill) oldVoucherPill.remove();
+  if (voucher && voucherDisc > 0 && totalEl && totalEl.parentNode) {
+    const pill = document.createElement('div');
+    pill.id = 'modalVoucherPill';
+    pill.className = 'active-voucher-pill';
+    pill.innerHTML =
+      '<span>🎟️ Mã ' + escapeHtml(voucher.code) + ' (-' + voucher.percent + '%): -' + formatVnd(voucherDisc) + '</span>' +
+      '<button type="button" id="removeVoucherBtn" style="background:none;border:none;color:inherit;font-weight:800;cursor:pointer">✕</button>';
+    totalEl.parentNode.appendChild(pill);
+    document.getElementById('removeVoucherBtn').addEventListener('click', () => {
+      setActivePercentVoucher(null);
+      updateOrderSummary();
+    });
+  }
+
+  if (!state.currentUser) {
+    balanceHint.textContent = 'Vui lòng đăng nhập để thanh toán bằng số dư.';
+    balanceHint.style.color = 'var(--text-muted)';
+    topupShortcut.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Đăng nhập & Đặt hàng';
+    }
+    return;
+  }
+
+  if (state.currentUser.balance < payableTotal) {
+    const missing = payableTotal - state.currentUser.balance;
+    balanceHint.textContent =
+      'Số dư: ' + formatVnd(state.currentUser.balance) + ' (Còn thiếu ' + formatVnd(missing) + ')';
+    balanceHint.style.color = 'var(--danger)';
+    topupShortcut.style.display = 'inline-flex';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Số dư không đủ';
+    }
+  } else {
+    balanceHint.textContent =
+      'Số dư khả dụng: ' + formatVnd(state.currentUser.balance) + ' (Đủ thanh toán)';
+    balanceHint.style.color = 'var(--success)';
+    topupShortcut.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Xác nhận thanh toán';
     }
   }
+}
 
   function closeProductModal() {
     document.getElementById('productModal').classList.remove('open');
@@ -728,6 +756,9 @@ function updateOrderSummary() {
     const qty = Math.max(1, parseInt(document.getElementById('orderQty').value, 10) || 1);
     const rawTotal = price * qty;
     const { finalTotal } = applyVipDiscount(rawTotal);
+    const activeVoucher = getActivePercentVoucher();
+    const voucherDisc = computeVoucherDiscount(finalTotal);
+    const payableTotal = Math.max(0, finalTotal - voucherDisc);
     const zalo = document.getElementById('orderZalo').value.trim();
     const note = document.getElementById('orderNote').value.trim();
 
@@ -736,7 +767,7 @@ function updateOrderSummary() {
       return;
     }
 
-    if (state.currentUser.balance < finalTotal) {
+    if (state.currentUser.balance < payableTotal) {
       showToast('Số dư không đủ. Vui lòng nạp thêm tiền.', 'error');
       return;
     }
@@ -752,6 +783,7 @@ function updateOrderSummary() {
       variantName: variant.name,
       qty,
       total: rawTotal,
+      voucherCode: activeVoucher ? activeVoucher.code : '',
       zalo,
       note,
       status: 'Đang xử lý - Chờ Admin giao',
@@ -771,6 +803,7 @@ function updateOrderSummary() {
       }
 
       closeProductModal();
+      if (voucherDisc > 0) setActivePercentVoucher(null);
       await syncServerState();
       fireConfetti();
       showToast(`Đặt hàng thành công (${orderId})! Admin sẽ liên hệ Zalo ${zalo}.`, 'success');
@@ -1406,11 +1439,26 @@ ordBody.innerHTML = userOrders
         return;
       }
 
-      input.value = '';
-      await syncServerState();
-      renderProfile();
+     input.value = '';
+    if (data.type === 'percent' || data.percent) {
+      setActivePercentVoucher({
+        code: code,
+        type: 'percent',
+        percent: Number(data.percent),
+        maxDiscount: Number(data.maxDiscount) || 50000
+      });
       fireConfetti();
-      showToast(`Áp dụng Giftcode thành công! +${formatVnd(data.amount)}`, 'success');
+      showToast(
+        'Đã kích hoạt mã ' + code + ' giảm ' + data.percent + '% (tối đa ' +
+        formatVnd(Number(data.maxDiscount) || 50000) + ') cho đơn tiếp theo!',
+        'success'
+      );
+      return;
+    }
+    await syncServerState();
+    renderProfile();
+    fireConfetti();
+    showToast(`Áp dụng Giftcode thành công! +${formatVnd(data.amount)}`, 'success');
     } catch {
       showToast('Lỗi kết nối máy chủ khi nhập Giftcode.', 'error');
     }
@@ -1615,6 +1663,491 @@ function triggerQuickRenew(productId, variantId, fallbackName) {
   }
 
   openProductModal(targetProd.id, targetVarId || null);
+}
+// === 1. PWA WEB PUSH RA MÀN HÌNH KHÓA ===
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+async function subscribeLockScreenPush() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    showToast('Trình duyệt này chưa hỗ trợ thông báo đẩy.', 'warning');
+    return;
+  }
+  if (!state.currentUser) {
+    openAuthModal('login');
+    showToast('Vui lòng đăng nhập để nhận thông báo đơn hàng!', 'warning');
+    return;
+  }
+
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    showToast('Bạn đã chặn quyền thông báo trên trình duyệt.', 'error');
+    return;
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const keyRes = await fetch('/api/push');
+    const keyData = await keyRes.json();
+    if (!keyData || !keyData.publicKey) {
+      showToast('Đã bật thông báo trạng thái đơn trên thiết bị!', 'success');
+      return;
+    }
+
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+    });
+
+    await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'subscribe',
+        username: state.currentUser.username,
+        subscription: sub
+      })
+    });
+
+    const pill = document.getElementById('pushNotifyPill');
+    if (pill) pill.style.display = 'none';
+    showToast('Đã bật thông báo đẩy ra màn hình khóa thành công!', 'success');
+  } catch (e) {
+    showToast('Không thể đăng ký Push lúc này, thử lại sau nhé.', 'error');
+  }
+}
+
+function initLockScreenPushUI() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') return;
+  if (document.getElementById('pushNotifyPill')) return;
+
+  const btn = document.createElement('button');
+  btn.id = 'pushNotifyPill';
+  btn.type = 'button';
+  btn.className = 'push-notify-pill';
+  btn.innerHTML = '🔔 Bật thông báo đơn';
+  btn.addEventListener('click', subscribeLockScreenPush);
+  document.body.appendChild(btn);
+}
+
+
+// === 2. TRỢ LÝ CÚN AI CSKH & CHỐT ĐƠN ===
+function buildCatalogContextForAI() {
+  const lines = ['[GÓI NÂNG CẤP TÀI KHOẢN]'];
+  const prods = window.PRODUCTS || [];
+  prods.forEach((p) => {
+    const vars = (p.variants || [])
+      .map((v) => {
+        if (v.outOfStock) return v.name + ': Hết hàng';
+        if (v.contactOnly) return v.name + ': Liên hệ Zalo Admin';
+        return v.name + ': ' + formatVnd(getEffectivePrice(v.id, v.price));
+      })
+      .join(' | ');
+    lines.push('- ID: ' + p.id + ' | Tên: ' + p.name + ' (' + p.category + ') | Gói: ' + vars);
+  });
+
+  lines.push('\n[DỊCH VỤ BUFF TƯƠNG TÁC MXH]');
+  const buffs = window.BUFF_SERVICES || [];
+  buffs.forEach((svc) => {
+    const plat = svc.platform || '';
+    const platName = svc.name || plat;
+    const itemTexts = (svc.items || []).map((it) => {
+      if (it.status === 'coming_soon') {
+        return it.name + ' (Sắp ra mắt)';
+      }
+      const unitPrice = getEffectivePrice(it.id, it.price);
+      return it.name + ' [Mã: ' + plat + ':' + it.id + ']: ' + formatVnd(unitPrice) + '/lượt';
+    });
+    lines.push('- Nền tảng ' + platName + ' (platform: ' + plat + '): ' + itemTexts.join(' | '));
+  });
+
+  return lines.join('\n');
+}
+
+function buildUserContextForAI() {
+  const activeV = getActivePercentVoucher();
+  const voucherNote = activeV
+    ? ' | Đang kích hoạt mã giảm ' + activeV.code + ' (-' + activeV.percent + '%, tối đa ' + formatVnd(activeV.maxDiscount || 50000) + ')'
+    : '';
+
+  if (!state.currentUser) {
+    return 'Khách chưa đăng nhập.' + voucherNote;
+  }
+
+  const u = state.currentUser;
+  const rank = getUserRankInfo(u.username);
+  const myOrders = (state.db && state.db.orders ? state.db.orders : [])
+    .filter((o) => o.username === u.username)
+    .slice(0, 3)
+    .map((o) => '#' + o.orderId + ' (' + o.productName + ' - ' + o.status + ')')
+    .join('; ');
+
+  return (
+    'Khách: ' + u.fullName + ' (@' + u.username + '), Số dư: ' + formatVnd(u.balance) +
+    ', Hạng: ' + rank.current.name + ' (Chiết khấu ' + rank.discountPct + '%).' +
+    voucherNote +
+    ' Đơn gần nhất: ' + (myOrders || 'Chưa có đơn nào.')
+  );
+}
+
+function initCunAIWidget() {
+  if (document.getElementById('cunPuppyActor')) return;
+
+  const aiHistory = [];
+  const puppyLines = [
+    'Gâu gâu! Cần tìm gói rẻ nhắn mình nha.',
+    'YouTube Premium chỉ từ 35k nè! ',
+    'Buff tim TikTok, FB siêu tốc! ',
+    'Bấm vào mình để săn ưu đãi VIP nhé! ',
+    'Đơn hàng tới đâu rồi? Hỏi mình nha! '
+  ];
+
+  // Tạo linh vật chú cún Shiba dễ thương di chuyển ở lề phải
+  const puppy = document.createElement('div');
+  puppy.id = 'cunPuppyActor';
+  puppy.className = 'cun-puppy-actor is-idle';
+  puppy.title = 'Chào bạn! Bấm vào Cún AI để được tư vấn 24/7';
+  puppy.innerHTML =
+    '<div class="cun-puppy-bubble" id="cunPuppyBubble">Gâu gâu! Cần tìm gói rẻ nhắn mình nha 🐾</div>' +
+    '<svg class="cun-puppy-svg" viewBox="0 0 72 76" xmlns="http://www.w3.org/2000/svg">' +
+      '<ellipse cx="36" cy="70" rx="18" ry="4" fill="rgba(15,23,42,0.18)"/>' +
+      '<g class="puppy-tail">' +
+        '<path d="M52 52 C64 46, 66 34, 57 33 C51 32, 50 42, 52 52 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>' +
+        '<circle cx="58" cy="36" r="3.5" fill="#fef3c7"/>' +
+      '</g>' +
+      '<g class="puppy-body-group">' +
+        '<rect x="21" y="42" width="30" height="24" rx="12" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>' +
+        '<ellipse cx="36" cy="55" rx="10" ry="9" fill="#fef3c7"/>' +
+        '<path d="M23 43 Q36 48 49 43" fill="none" stroke="#2563eb" stroke-width="4" stroke-linecap="round"/>' +
+        '<circle cx="36" cy="47" r="3" fill="#facc15" stroke="#92400e" stroke-width="1.2"/>' +
+        '<ellipse class="puppy-paw-l" cx="27" cy="66" rx="5.5" ry="4" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/>' +
+        '<ellipse class="puppy-paw-r" cx="45" cy="66" rx="5.5" ry="4" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/>' +
+        '<path d="M18 24 L14 8 L28 17 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M19 21 L17 12 L25 18 Z" fill="#fbcfe8"/>' +
+        '<path d="M54 24 L58 8 L44 17 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M53 21 L55 12 L47 18 Z" fill="#fbcfe8"/>' +
+        '<ellipse cx="36" cy="30" rx="20" ry="17" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>' +
+        '<path d="M17 31 C18 42, 28 46, 36 46 C44 46, 54 42, 55 31 C48 31, 42 34, 36 30 C30 34, 24 31, 17 31 Z" fill="#fef3c7"/>' +
+        '<circle cx="23" cy="35" r="3" fill="#fda4af" opacity="0.75"/>' +
+        '<circle cx="49" cy="35" r="3" fill="#fda4af" opacity="0.75"/>' +
+        '<g class="puppy-eyes">' +
+          '<circle cx="28" cy="29" r="3.2" fill="#1e293b"/>' +
+          '<circle cx="29" cy="28" r="1.1" fill="#ffffff"/>' +
+          '<circle cx="44" cy="29" r="3.2" fill="#1e293b"/>' +
+          '<circle cx="45" cy="28" r="1.1" fill="#ffffff"/>' +
+        '</g>' +
+        '<ellipse cx="36" cy="35" rx="3.4" ry="2.4" fill="#1e293b"/>' +
+        '<path d="M32 39 Q36 42 36 38 Q36 42 40 39" fill="none" stroke="#1e293b" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<path d="M34.5 40.5 Q36 44.5 37.5 40.5 Z" fill="#fb7185"/>' +
+      '</g>' +
+    '</svg>';
+
+  const box = document.createElement('div');
+  box.id = 'cunAiBox';
+  box.className = 'cun-ai-box';
+  box.innerHTML =
+    '<div class="cun-ai-head">' +
+      '<div><strong>🐶 Cún AI — Trợ lý Cún Store</strong><div style="font-size:11px;opacity:0.88">Báo giá gói, Buff MXH & tra đơn 24/7</div></div>' +
+      '<button type="button" id="cunAiClose" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">&times;</button>' +
+    '</div>' +
+    '<div class="cun-ai-messages" id="cunAiMsgs">' +
+      '<div class="ai-msg bot">Gâu gâu! Mình là <b>Cún AI</b> của Cún Store. Bạn đang cần nâng cấp YouTube, Netflix, Discord Nitro hay Buff tim/follow TikTok, Facebook để mình báo giá nhanh nhé? 🐾</div>' +
+    '</div>' +
+    '<div class="cun-ai-chips">' +
+      '<button type="button" class="cun-ai-chip" data-q="Giá YouTube Premium bao nhiêu?">YouTube Premium</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Bảng giá Buff tim và follow TikTok, Facebook">Buff TikTok / FB</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Quyền lợi các hạng VIP thế nào?">Hạng VIP</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Kiểm tra đơn hàng gần nhất của mình">Tra cứu đơn</button>' +
+    '</div>' +
+    '<form class="cun-ai-form" id="cunAiForm">' +
+      '<input type="text" id="cunAiInput" placeholder="Hỏi Cún AI bất cứ điều gì..." autocomplete="off" />' +
+      '<button type="submit">Gửi</button>' +
+    '</form>';
+
+  document.body.appendChild(puppy);
+  document.body.appendChild(box);
+
+  const bubbleEl = document.getElementById('cunPuppyBubble');
+  const msgsEl = document.getElementById('cunAiMsgs');
+  const inputEl = document.getElementById('cunAiInput');
+
+  function spawnPuppyHeart() {
+    const h = document.createElement('span');
+    h.className = 'puppy-heart-fx';
+    h.textContent = Math.random() > 0.4 ? '❤️' : '🐾';
+    h.style.left = (16 + Math.floor(Math.random() * 28)) + 'px';
+    puppy.appendChild(h);
+    puppy.classList.add('is-happy');
+    setTimeout(() => {
+      if (h && h.parentNode) h.remove();
+      puppy.classList.remove('is-happy');
+    }, 850);
+  }
+
+  // Hệ thống di chuyển tuần tra lên xuống ở lề phải + kéo thả tương tác
+  let currentY = 140;
+  let targetY = 340;
+  let isHovered = false;
+  let isDragging = false;
+  let dragMoved = false;
+  let dragOffsetY = 0;
+  let pauseUntil = Date.now() + 2200;
+  let lineIdx = 0;
+
+  function clampPuppyY(y) {
+    const minY = 92;
+    const maxY = Math.max(160, window.innerHeight - 105);
+    return Math.min(maxY, Math.max(minY, y));
+  }
+
+  function syncChatBoxPosition() {
+    if (window.innerWidth <= 768) {
+      box.style.top = '';
+      box.style.bottom = '84px';
+      return;
+    }
+    const boxHeight = 460;
+    const idealTop = Math.min(
+      Math.max(84, currentY - 120),
+      Math.max(84, window.innerHeight - boxHeight - 20)
+    );
+    box.style.bottom = 'auto';
+    box.style.top = idealTop + 'px';
+  }
+
+  // Bong bóng thoại tự bật định kỳ khi đóng khung chat
+  setTimeout(() => {
+    if (!box.classList.contains('open')) bubbleEl.classList.add('show');
+  }, 1500);
+
+  setInterval(() => {
+    if (box.classList.contains('open') || isDragging) {
+      bubbleEl.classList.remove('show');
+      return;
+    }
+    lineIdx = (lineIdx + 1) % puppyLines.length;
+    bubbleEl.textContent = puppyLines[lineIdx];
+    bubbleEl.classList.add('show');
+    setTimeout(() => {
+      bubbleEl.classList.remove('show');
+    }, 4200);
+  }, 8500);
+
+  // Vòng lặp chú cún chạy lon ton dọc theo lề phải
+  setInterval(() => {
+    if (isDragging || isHovered || box.classList.contains('open')) {
+      puppy.classList.remove('is-walking');
+      puppy.classList.add('is-idle');
+      return;
+    }
+
+    const now = Date.now();
+    if (now < pauseUntil) {
+      puppy.classList.remove('is-walking');
+      puppy.classList.add('is-idle');
+      return;
+    }
+
+    const diff = targetY - currentY;
+    if (Math.abs(diff) <= 3) {
+      currentY = targetY;
+      puppy.style.top = currentY + 'px';
+      puppy.classList.remove('is-walking');
+      puppy.classList.add('is-idle');
+      pauseUntil = now + 2600 + Math.floor(Math.random() * 2200);
+      const minY = 95;
+      const maxY = Math.max(180, window.innerHeight - 110);
+      targetY = clampPuppyY(minY + Math.floor(Math.random() * (maxY - minY)));
+      return;
+    }
+
+    puppy.classList.remove('is-idle');
+    puppy.classList.add('is-walking');
+    currentY = clampPuppyY(currentY + (diff > 0 ? 2.2 : -2.2));
+    puppy.style.top = currentY + 'px';
+  }, 30);
+
+  puppy.addEventListener('mouseenter', () => {
+    isHovered = true;
+    spawnPuppyHeart();
+    if (!box.classList.contains('open')) bubbleEl.classList.add('show');
+  });
+
+  puppy.addEventListener('mouseleave', () => {
+    isHovered = false;
+  });
+
+  // Cho phép kéo chú cún lên/xuống dọc lề phải hoặc bấm để mở chat
+  puppy.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    dragMoved = false;
+    dragOffsetY = e.clientY - currentY;
+    if (puppy.setPointerCapture) puppy.setPointerCapture(e.pointerId);
+  });
+
+  puppy.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const nextY = clampPuppyY(e.clientY - dragOffsetY);
+    if (Math.abs(nextY - currentY) > 4) dragMoved = true;
+    currentY = nextY;
+    targetY = nextY;
+    puppy.style.top = currentY + 'px';
+    if (box.classList.contains('open')) syncChatBoxPosition();
+  });
+
+  puppy.addEventListener('pointerup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    pauseUntil = Date.now() + 4000;
+    if (!dragMoved) {
+      spawnPuppyHeart();
+      bubbleEl.classList.remove('show');
+      syncChatBoxPosition();
+      box.classList.toggle('open');
+      if (box.classList.contains('open')) inputEl.focus();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    currentY = clampPuppyY(currentY);
+    puppy.style.top = currentY + 'px';
+    if (box.classList.contains('open')) syncChatBoxPosition();
+  });
+
+  document.getElementById('cunAiClose').addEventListener('click', () => {
+    box.classList.remove('open');
+  });
+
+  function appendAiMessage(sender, rawText) {
+    const div = document.createElement('div');
+    div.className = 'ai-msg ' + sender;
+
+    if (sender === 'user') {
+      div.textContent = rawText;
+    } else {
+      const openMatch = String(rawText).match(/\[OPEN:([a-zA-Z0-9_-]+)\]/);
+      const buffMatch = String(rawText).match(/\[BUFF:([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)\]/);
+      const cleanText = String(rawText)
+        .replace(/\[OPEN:[a-zA-Z0-9_-]+\]/g, '')
+        .replace(/\[BUFF:[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+\]/g, '')
+        .trim();
+
+      div.innerHTML = escapeHtml(cleanText).replace(/\n/g, '<br>');
+
+      if (openMatch && openMatch[1]) {
+        const prodId = openMatch[1];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ai-open-pkg-btn';
+        btn.textContent = ' Mở & Đặt gói này ngay';
+        btn.addEventListener('click', () => {
+          box.classList.remove('open');
+          openProductModal(prodId);
+        });
+        div.appendChild(document.createElement('br'));
+        div.appendChild(btn);
+      } else if (buffMatch && buffMatch[1] && buffMatch[2]) {
+        const platform = buffMatch[1];
+        const itemId = buffMatch[2];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ai-open-pkg-btn';
+        btn.textContent = ' Mở bảng đặt Buff ngay';
+        btn.addEventListener('click', () => {
+          box.classList.remove('open');
+          openBuffModal(platform, itemId);
+        });
+        div.appendChild(document.createElement('br'));
+        div.appendChild(btn);
+      }
+    }
+
+    msgsEl.appendChild(div);
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+    return div;
+  }
+
+  async function sendAiQuestion(question) {
+    const q = String(question || '').trim();
+    if (!q) return;
+    appendAiMessage('user', q);
+    const loadingEl = appendAiMessage('bot', 'Cún AI đang vẫy đuôi kiểm tra...');
+
+    try {
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: q,
+          history: aiHistory.slice(-6),
+          catalog: buildCatalogContextForAI(),
+          userContext: buildUserContextForAI()
+        })
+      });
+      const data = await res.json();
+      const replyText = (data && data.reply) || 'Bạn vui lòng thử lại sau giây lát nhé!';
+      loadingEl.remove();
+      appendAiMessage('bot', replyText);
+      spawnPuppyHeart();
+
+      aiHistory.push({ role: 'user', text: q });
+      aiHistory.push({ role: 'model', text: replyText });
+    } catch (err) {
+      loadingEl.remove();
+      appendAiMessage('bot', 'Mạng hơi yếu, bạn thử gửi lại câu hỏi nhé!');
+    }
+  }
+
+  document.getElementById('cunAiForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = inputEl.value;
+    inputEl.value = '';
+    sendAiQuestion(val);
+  });
+
+  box.querySelectorAll('.cun-ai-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      sendAiQuestion(chip.getAttribute('data-q'));
+    });
+  });
+}
+
+// === 3. VOUCHER GIFTCODE GIẢM GIÁ THEO % ===
+function getActivePercentVoucher() {
+  try {
+    const raw = localStorage.getItem('cunstore_active_voucher');
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    if (!v || v.type !== 'percent' || !v.percent) return null;
+    return v;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setActivePercentVoucher(voucherObj) {
+  if (!voucherObj) {
+    localStorage.removeItem('cunstore_active_voucher');
+  } else {
+    localStorage.setItem('cunstore_active_voucher', JSON.stringify(voucherObj));
+  }
+}
+
+function computeVoucherDiscount(subtotal) {
+  const v = getActivePercentVoucher();
+  if (!v || subtotal <= 0) return 0;
+  const rawDisc = Math.floor((subtotal * Number(v.percent)) / 100);
+  const maxD = Number(v.maxDiscount) || rawDisc;
+  return Math.min(subtotal, Math.min(rawDisc, maxD));
 }
 
   function init() {

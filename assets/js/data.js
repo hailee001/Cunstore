@@ -23,11 +23,11 @@ window.GIFTCODES = {};
 // Hệ thống Rank theo tổng tiền đã nạp
 window.VIP_RANKS = [
   { name: 'Tập sự', minDeposit: 0, perk: 'Thành viên mới — Nạp từ 100.000đ để lên VIP 1 tham gia giảm giá.' },
-  { name: 'VIP 1', minDeposit: 100000, perk: 'Được tham gia các chương trình giảm giá của Cún Store.' },
-  { name: 'VIP 2', minDeposit: 500000, perk: 'Tham gia giảm giá + Liên hệ Admin qua Zalo để nhận quà VIP 2.' },
-  { name: 'VIP 3', minDeposit: 1000000, perk: 'Ưu đãi VIP 3 + Liên hệ Admin qua Zalo để nhận quà.' },
-  { name: 'VIP 4', minDeposit: 1500000, perk: 'Ưu đãi VIP 4 + Liên hệ Admin qua Zalo để nhận quà.' },
-  { name: 'VIP 5', minDeposit: 2000000, perk: 'Đặc quyền cao nhất VIP 5 + Liên hệ Admin qua Zalo để nhận quà.' }
+  { name: 'VIP 1', minDeposit: 500000, perk: 'Được tham gia các chương trình giảm giá của Cún Store.' },
+  { name: 'VIP 2', minDeposit: 1000000, perk: 'Tham gia giảm giá + Liên hệ Admin qua Zalo để nhận quà VIP 2.' },
+  { name: 'VIP 3', minDeposit: 1500000, perk: 'Ưu đãi VIP 3 + Liên hệ Admin qua Zalo để nhận quà.' },
+  { name: 'VIP 4', minDeposit: 2000000, perk: 'Ưu đãi VIP 4 + Liên hệ Admin qua Zalo để nhận quà.' },
+  { name: 'VIP 5', minDeposit: 3000000, perk: 'Đặc quyền cao nhất VIP 5 + Liên hệ Admin qua Zalo để nhận quà.' }
 ];
 
 window.PRODUCTS = [
@@ -79,8 +79,8 @@ window.PRODUCTS = [
     shortDesc: 'Xem YouTube không quảng cáo, phát nền tắt màn hình kèm YouTube Music.',
     deliveryNote: 'Hỗ trợ nâng chính chủ hoặc cấp tài khoản sẵn hàng dùng ngay.',
     variants: [
-      { id: 'yt-1m-up', name: 'YouTube Premium 1 tháng nâng chính chủ', price: 30000, tag: 'Sale' },
-      { id: 'yt-1m-ready', name: 'YouTube Premium 1 tháng chính chủ (sẵn hàng)', price: 35000, tag: 'Khuyến dùng' },
+      { id: 'yt-1m-up', name: 'YouTube Premium 1 tháng nâng chính chủ', price: 35000, tag: 'Sale' },
+      { id: 'yt-1m-ready', name: 'YouTube Premium 1 tháng chính chủ (sẵn hàng)', price: 40000, tag: 'Khuyến dùng' },
       { id: 'yt-3m', name: 'Tài khoản YouTube Premium 3 tháng', price: 120000, tag: '' },
       { id: 'yt-1y-pc', name: 'YouTube Premium 1 năm PC', price: 330000, tag: '' }
     ]
@@ -98,7 +98,7 @@ window.PRODUCTS = [
     variants: [
       { id: 'nf-tv', name: 'Netflix Premium TV', price: 45000, tag: '' },
       { id: 'nf-4k-flash', name: 'Tài khoản Netflix 4K', price: 57000, tag: 'Flash Sale' },
-      { id: 'nf-4k-hdr', name: 'Netflix Premium Cao cấp 4K + HDR 1 tháng (sẵn hàng)', price: 70000, tag: 'Khuyến dùng' }
+      { id: 'nf-4k-hdr', name: 'Netflix Premium Cao cấp 4K + HDR 1 tháng (sẵn hàng)', price: 85000, tag: 'Khuyến dùng' }
     ]
   },
   {
