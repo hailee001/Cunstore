@@ -263,6 +263,7 @@
     waitSeconds: 0,
     waitInterval: null,
     priceOverrides: {},
+    stockOverrides: {},
     remoteGiftcodes: {}
   };
 
