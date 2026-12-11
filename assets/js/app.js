@@ -1854,23 +1854,48 @@ function initCunAIWidget() {
   const box = document.createElement('div');
   box.id = 'cunAiBox';
   box.className = 'cun-ai-box';
+  const miniShibaSvg =
+    '<svg width="26" height="26" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M16 26 L12 8 L28 18 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>' +
+      '<path d="M56 26 L60 8 L44 18 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>' +
+      '<ellipse cx="36" cy="36" rx="23" ry="20" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>' +
+      '<path d="M14 37 C16 50, 27 55, 36 55 C45 55, 56 50, 58 37 C50 37, 43 41, 36 36 C29 41, 22 37, 14 37 Z" fill="#fef3c7"/>' +
+      '<circle cx="27" cy="34" r="3.5" fill="#1e293b"/>' +
+      '<circle cx="45" cy="34" r="3.5" fill="#1e293b"/>' +
+      '<ellipse cx="36" cy="41" rx="3.8" ry="2.8" fill="#1e293b"/>' +
+      '<path d="M31 46 Q36 50 36 45 Q36 50 41 46" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>' +
+    '</svg>';
+
+  const welcomeHtml =
+    '<div class="ai-msg-row bot">' +
+      '<div class="ai-bot-mini-badge">🐾</div>' +
+      '<div class="ai-msg bot">Gâu gâu! Mình là <b>Cún AI</b> của Cún Store. Bạn đang cần nâng cấp YouTube, Netflix, Discord Nitro hay Buff tim/follow TikTok, Facebook để mình báo giá nhanh nhé? ✨</div>' +
+    '</div>';
+
   box.innerHTML =
     '<div class="cun-ai-head">' +
-      '<div><strong>🐶 Cún AI — Trợ lý Cún Store</strong><div style="font-size:11px;opacity:0.88">Báo giá gói, Buff MXH & tra đơn 24/7</div></div>' +
-      '<button type="button" id="cunAiClose" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">&times;</button>' +
+      '<div class="cun-ai-head-left">' +
+        '<div class="cun-ai-head-avatar">' + miniShibaSvg + '</div>' +
+        '<div>' +
+          '<strong style="font-size:14px;display:block">Cún AI — Trợ lý Cún Store</strong>' +
+          '<div class="cun-ai-status-row"><span class="cun-ai-online-dot"></span><span>Trực tuyến • Báo giá &amp; tra đơn 24/7</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cun-ai-head-actions">' +
+        '<button type="button" id="cunAiClear" class="cun-ai-icon-btn" title="Làm mới cuộc trò chuyện">↻</button>' +
+        '<button type="button" id="cunAiClose" class="cun-ai-icon-btn" title="Thu nhỏ">&times;</button>' +
+      '</div>' +
     '</div>' +
-    '<div class="cun-ai-messages" id="cunAiMsgs">' +
-      '<div class="ai-msg bot">Gâu gâu! Mình là <b>Cún AI</b> của Cún Store. Bạn đang cần nâng cấp YouTube, Netflix, Discord Nitro hay Buff tim/follow TikTok, Facebook để mình báo giá nhanh nhé? 🐾</div>' +
-    '</div>' +
+    '<div class="cun-ai-messages" id="cunAiMsgs">' + welcomeHtml + '</div>' +
     '<div class="cun-ai-chips">' +
-      '<button type="button" class="cun-ai-chip" data-q="Giá YouTube Premium bao nhiêu?">YouTube Premium</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Bảng giá Buff tim và follow TikTok, Facebook">Buff TikTok / FB</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Quyền lợi các hạng VIP thế nào?">Hạng VIP</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Kiểm tra đơn hàng gần nhất của mình">Tra cứu đơn</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Giá YouTube Premium bao nhiêu?">🎬 YouTube Premium</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Bảng giá Buff tim và follow TikTok, Facebook">🚀 Buff TikTok / FB</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Quyền lợi các hạng VIP thế nào?">👑 Hạng VIP</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Kiểm tra đơn hàng gần nhất của mình">📦 Tra cứu đơn</button>' +
     '</div>' +
     '<form class="cun-ai-form" id="cunAiForm">' +
       '<input type="text" id="cunAiInput" placeholder="Hỏi Cún AI bất cứ điều gì..." autocomplete="off" />' +
-      '<button type="submit">Gửi</button>' +
+      '<button type="submit">Gửi ➤</button>' +
     '</form>';
 
   document.body.appendChild(puppy);
@@ -1893,7 +1918,6 @@ function initCunAIWidget() {
     }, 850);
   }
 
-  // Hệ thống di chuyển tuần tra lên xuống ở lề phải + kéo thả tương tác
   let currentY = 140;
   let targetY = 340;
   let isHovered = false;
@@ -1915,16 +1939,15 @@ function initCunAIWidget() {
       box.style.bottom = '84px';
       return;
     }
-    const boxHeight = 460;
+    const boxHeight = 490;
     const idealTop = Math.min(
-      Math.max(84, currentY - 120),
+      Math.max(84, currentY - 130),
       Math.max(84, window.innerHeight - boxHeight - 20)
     );
     box.style.bottom = 'auto';
     box.style.top = idealTop + 'px';
   }
 
-  // Bong bóng thoại tự bật định kỳ khi đóng khung chat
   setTimeout(() => {
     if (!box.classList.contains('open')) bubbleEl.classList.add('show');
   }, 1500);
@@ -1942,7 +1965,6 @@ function initCunAIWidget() {
     }, 4200);
   }, 8500);
 
-  // Vòng lặp chú cún chạy lon ton dọc theo lề phải
   setInterval(() => {
     if (isDragging || isHovered || box.classList.contains('open')) {
       puppy.classList.remove('is-walking');
@@ -1986,7 +2008,6 @@ function initCunAIWidget() {
     isHovered = false;
   });
 
-  // Cho phép kéo chú cún lên/xuống dọc lề phải hoặc bấm để mở chat
   puppy.addEventListener('pointerdown', (e) => {
     isDragging = true;
     dragMoved = false;
@@ -2027,11 +2048,29 @@ function initCunAIWidget() {
     box.classList.remove('open');
   });
 
-  function appendAiMessage(sender, rawText) {
+  document.getElementById('cunAiClear').addEventListener('click', () => {
+    aiHistory.length = 0;
+    msgsEl.innerHTML = welcomeHtml;
+    spawnPuppyHeart();
+  });
+
+  function appendAiMessage(sender, rawText, isTyping) {
+    const row = document.createElement('div');
+    row.className = 'ai-msg-row ' + sender;
+
+    if (sender === 'bot') {
+      const badge = document.createElement('div');
+      badge.className = 'ai-bot-mini-badge';
+      badge.textContent = '🐾';
+      row.appendChild(badge);
+    }
+
     const div = document.createElement('div');
     div.className = 'ai-msg ' + sender;
 
-    if (sender === 'user') {
+    if (isTyping) {
+      div.innerHTML = '<div class="ai-typing-dots"><span></span><span></span><span></span></div>';
+    } else if (sender === 'user') {
       div.textContent = rawText;
     } else {
       const openMatch = String(rawText).match(/\[OPEN:([a-zA-Z0-9_-]+)\]/);
@@ -2048,7 +2087,7 @@ function initCunAIWidget() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ai-open-pkg-btn';
-        btn.textContent = ' Mở & Đặt gói này ngay';
+        btn.textContent = '🛒 Mở & Đặt gói này ngay';
         btn.addEventListener('click', () => {
           box.classList.remove('open');
           openProductModal(prodId);
@@ -2061,7 +2100,7 @@ function initCunAIWidget() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ai-open-pkg-btn';
-        btn.textContent = ' Mở bảng đặt Buff ngay';
+        btn.textContent = '🚀 Mở bảng đặt Buff ngay';
         btn.addEventListener('click', () => {
           box.classList.remove('open');
           openBuffModal(platform, itemId);
@@ -2071,16 +2110,17 @@ function initCunAIWidget() {
       }
     }
 
-    msgsEl.appendChild(div);
+    row.appendChild(div);
+    msgsEl.appendChild(row);
     msgsEl.scrollTop = msgsEl.scrollHeight;
-    return div;
+    return row;
   }
 
   async function sendAiQuestion(question) {
     const q = String(question || '').trim();
     if (!q) return;
-    appendAiMessage('user', q);
-    const loadingEl = appendAiMessage('bot', 'Cún AI đang vẫy đuôi kiểm tra...');
+    appendAiMessage('user', q, false);
+    const loadingEl = appendAiMessage('bot', '', true);
 
     try {
       const res = await fetch('/api/ai-chat', {
@@ -2096,14 +2136,14 @@ function initCunAIWidget() {
       const data = await res.json();
       const replyText = (data && data.reply) || 'Bạn vui lòng thử lại sau giây lát nhé!';
       loadingEl.remove();
-      appendAiMessage('bot', replyText);
+      appendAiMessage('bot', replyText, false);
       spawnPuppyHeart();
 
       aiHistory.push({ role: 'user', text: q });
       aiHistory.push({ role: 'model', text: replyText });
     } catch (err) {
       loadingEl.remove();
-      appendAiMessage('bot', 'Mạng hơi yếu, bạn thử gửi lại câu hỏi nhé!');
+      appendAiMessage('bot', 'Mạng hơi yếu, bạn thử gửi lại câu hỏi nhé!', false);
     }
   }
 
