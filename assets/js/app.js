@@ -475,7 +475,7 @@
     grid.innerHTML = list
       .map((product) => {
        const activePrices = product.variants
-          .filter((v) => !v.outOfStock && !v.contactOnly)
+          .filter((v) => !isItemOutOfStock(v) && !v.contactOnly)
           .map((v) => getEffectivePrice(v.id, v.price));
         const prices = activePrices.length ? activePrices : [0];
         const minP = Math.min(...prices);
@@ -487,7 +487,7 @@
             const price = getEffectivePrice(v.id, v.price);
             let priceLabel = formatVnd(price);
             let rowExtraClass = '';
-            if (v.outOfStock) {
+            if (isItemOutOfStock(v)) {
               priceLabel = 'HẾT HÀNG';
               rowExtraClass = 'variant-out-of-stock';
             } else if (v.contactOnly) {
@@ -498,7 +498,7 @@
             <div class="variant-row ${rowExtraClass}" data-buy="${escapeHtml(product.id)}" data-variant="${escapeHtml(v.id)}">
               <div class="variant-row-name">
                 ${escapeHtml(v.name)}
-                ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
+                ${v.tag ? `<span class="mini-tag ${isItemOutOfStock(v) ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
               </div>
               <div class="variant-row-price">${priceLabel}</div>
             </div>`;
@@ -621,16 +621,16 @@ function renderModalVariants() {
       const isSelected = v.id === state.selectedVariantId;
       const price = getEffectivePrice(v.id, v.price);
       let rightLabel = formatVnd(price);
-      if (v.outOfStock) rightLabel = 'HẾT HÀNG';
+      if (isItemOutOfStock(v)) rightLabel = 'HẾT HÀNG';
       else if (v.contactOnly) rightLabel = 'IB Zalo Admin';
 
       return `
-      <div class="variant-option ${isSelected ? 'selected' : ''} ${v.outOfStock ? 'is-oos' : ''}" data-variant="${escapeHtml(v.id)}">
+      <div class="variant-option ${isSelected ? 'selected' : ''} ${isItemOutOfStock(v) ? 'is-oos' : ''}" data-variant="${escapeHtml(v.id)}">
         <div style="font-weight:600;font-size:13.5px">
           ${escapeHtml(v.name)}
-          ${v.tag ? `<span class="mini-tag ${v.outOfStock ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
+          ${v.tag ? `<span class="mini-tag ${isItemOutOfStock(v) ? 'tag-danger' : ''}">${escapeHtml(v.tag)}</span>` : ''}
         </div>
-        <div style="font-weight:800;color:${v.outOfStock ? 'var(--danger)' : 'var(--price-color)'};white-space:nowrap">${rightLabel}</div>
+        <div style="font-weight:800;color:${isItemOutOfStock(v) ? 'var(--danger)' : 'var(--price-color)'};white-space:nowrap">${rightLabel}</div>
       </div>`;
     })
     .join('');
@@ -652,7 +652,7 @@ function updateOrderSummary() {
   const balanceHint = document.getElementById('orderBalanceHint');
   const topupShortcut = document.getElementById('orderTopupShortcut');
 
-  if (variant && variant.outOfStock) {
+  if (variant && isItemOutOfStock(variant)) {
     totalEl.textContent = 'HẾT HÀNG / BỊ QUÉT CĂNG';
     balanceHint.textContent = 'Gói dịch vụ này hiện đang tạm ngưng cung cấp do quét tài khoản.';
     balanceHint.style.color = 'var(--danger)';
@@ -755,7 +755,7 @@ function updateOrderSummary() {
 
    const variant = state.selectedProduct && state.selectedProduct.variants.find((v) => v.id === state.selectedVariantId);
     if (!variant) return;
-    if (variant.outOfStock) {
+    if (isItemOutOfStock(variant)) {
     showToast('Gói này hiện đang hết hàng.', 'error');
     return;
   }
@@ -1759,7 +1759,7 @@ function buildCatalogContextForAI() {
   prods.forEach((p) => {
     const vars = (p.variants || [])
       .map((v) => {
-        if (v.outOfStock) return v.name + ': Hết hàng';
+        if (isItemOutOfStock(v)) return v.name + ': Hết hàng';
         if (v.contactOnly) return v.name + ': Liên hệ Zalo Admin';
         return v.name + ': ' + formatVnd(getEffectivePrice(v.id, v.price));
       })
