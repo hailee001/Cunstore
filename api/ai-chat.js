@@ -55,29 +55,38 @@ module.exports = async function handler(req, res) {
       parts: [{ text: message }]
     });
 
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: contents,
-          generationConfig: {
-            temperature: 0.45,
-            maxOutputTokens: 1024,
-            thinkingConfig: { thinkingBudget: 0 }
-          }
-        })
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+    let data = null;
+    let okResponse = false;
+
+    for (let m = 0; m < modelsToTry.length; m += 1) {
+      const modelName = modelsToTry[m];
+      const response = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent?key=' + encodeURIComponent(apiKey),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: contents,
+            generationConfig: {
+              temperature: 0.45,
+              maxOutputTokens: 1024
+            }
+          })
+        }
+      );
+      data = await response.json();
+      if (response.ok && data && !data.error) {
+        okResponse = true;
+        break;
       }
-    );
+    }
 
-    const data = await response.json();
-
-    if (!response.ok || (data && data.error)) {
-      const errMsg = (data && data.error && data.error.message) || ('HTTP ' + response.status);
+    if (!okResponse) {
+      const errMsg = (data && data.error && data.error.message) || 'Không thể kết nối model Gemini';
       return res.status(200).json({
-        reply: 'Cún AI gặp lỗi từ Gemini API (' + errMsg + '). Bạn kiểm tra lại biến GEMINI_API_KEY trên Vercel nhé!'
+        reply: 'Cún AI gặp lỗi từ Gemini API (' + errMsg + '). Bạn kiểm tra lại API Key nhé!'
       });
     }
 
