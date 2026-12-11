@@ -5,10 +5,10 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     return res.status(200).json({
-      reply: 'Cún AI đang bảo trì kết nối máy chủ. Bạn có thể chọn trực tiếp gói dịch vụ bên ngoài hoặc nhắn Zalo Admin để được hỗ trợ ngay nhé!'
+      reply: 'Cún AI chưa có GEMINI_API_KEY trên Vercel. Bạn nhắn Zalo Admin để được hỗ trợ ngay nhé!'
     });
   }
 
@@ -28,7 +28,7 @@ module.exports = async function handler(req, res) {
       'Lĩnh vực kinh doanh:\n' +
       '1. Nâng cấp tài khoản chính chủ: YouTube Premium, Netflix, Spotify, Discord Nitro, ChatGPT Plus...\n' +
       '2. Dịch vụ Buff tương tác MXH: Tăng Like, Follow, View cho TikTok, Facebook, Instagram.\n' +
-      '3. Chính sách hạng VIP (tính theo tổng nạp): Tập sự (0%), VIP 1 (từ 100k - có ưu đãi giảm giá), VIP 2 (từ 500k - có quà tặng Zalo từ Admin), VIP 3 (1 triệu), VIP 4 (1.5 triệu), VIP 5 (2 triệu). Thanh toán tự động bằng số dư tài khoản sau khi nạp.\n\n' +
+      '3. Chính sách hạng VIP (tính theo tổng nạp): Tập sự (0%), VIP 1 (từ 500k - ưu đãi giảm giá), VIP 2 (1 triệu - có quà tặng Zalo từ Admin), VIP 3 (1.5 triệu), VIP 4 (2 triệu), VIP 5 (3 triệu). Thanh toán tự động bằng số dư tài khoản sau khi nạp.\n\n' +
       'Phong cách trả lời:\n' +
       '- Ngắn gọn (3-5 câu), tự nhiên, nhiệt tình như nhân viên CSKH người Việt, báo đúng giá từ danh mục.\n' +
       '- Nếu dịch vụ nào ghi trạng thái "Sắp ra mắt", hãy báo khách gói đó đang chuẩn bị mở và gợi ý gói tương tự đang hoạt động.\n\n' +
@@ -63,17 +63,40 @@ module.exports = async function handler(req, res) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: contents,
-          generationConfig: { temperature: 0.45, maxOutputTokens: 400 }
+          generationConfig: {
+            temperature: 0.45,
+            maxOutputTokens: 1024,
+            thinkingConfig: { thinkingBudget: 0 }
+          }
         })
       }
     );
 
     const data = await response.json();
-    const candidate = data && data.candidates && data.candidates[0];
-    const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0];
-    const reply = (part && part.text) || 'Mình chưa rõ ý bạn lắm, bạn cần nâng cấp tài khoản hay Buff tương tác nền tảng nào để mình báo giá chi tiết nhé?';
 
-    return res.status(200).json({ reply: reply });
+    if (!response.ok || (data && data.error)) {
+      const errMsg = (data && data.error && data.error.message) || ('HTTP ' + response.status);
+      return res.status(200).json({
+        reply: 'Cún AI gặp lỗi từ Gemini API (' + errMsg + '). Bạn kiểm tra lại biến GEMINI_API_KEY trên Vercel nhé!'
+      });
+    }
+
+    const candidate = data && data.candidates && data.candidates[0];
+    const parts = candidate && candidate.content && candidate.content.parts;
+    let reply = '';
+    if (Array.isArray(parts)) {
+      for (let j = 0; j < parts.length; j += 1) {
+        if (parts[j] && parts[j].text) {
+          reply += parts[j].text;
+        }
+      }
+    }
+
+    if (!reply.trim()) {
+      reply = 'Mình chưa rõ ý bạn lắm, bạn cần nâng cấp tài khoản hay Buff tương tác nền tảng nào để mình báo giá chi tiết nhé?';
+    }
+
+    return res.status(200).json({ reply: reply.trim() });
   } catch (err) {
     return res.status(200).json({
       reply: 'Kết nối AI hơi chập chờn, bạn thử gửi lại hoặc liên hệ Zalo Admin góc dưới màn hình nhé!'
