@@ -1854,7 +1854,7 @@ function initCunAIWidget() {
   const box = document.createElement('div');
   box.id = 'cunAiBox';
   box.className = 'cun-ai-box';
-  const miniShibaSvg =
+const miniShibaSvg =
     '<svg width="26" height="26" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">' +
       '<path d="M16 26 L12 8 L28 18 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>' +
       '<path d="M56 26 L60 8 L44 18 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>' +
@@ -1888,10 +1888,10 @@ function initCunAIWidget() {
     '</div>' +
     '<div class="cun-ai-messages" id="cunAiMsgs">' + welcomeHtml + '</div>' +
     '<div class="cun-ai-chips">' +
-      '<button type="button" class="cun-ai-chip" data-q="Giá YouTube Premium bao nhiêu?">🎬 YouTube Premium</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Bảng giá Buff tim và follow TikTok, Facebook">🚀 Buff TikTok / FB</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Quyền lợi các hạng VIP thế nào?">👑 Hạng VIP</button>' +
-      '<button type="button" class="cun-ai-chip" data-q="Kiểm tra đơn hàng gần nhất của mình">📦 Tra cứu đơn</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Giá YouTube Premium bao nhiêu?"> YouTube Premium</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Bảng giá Buff tim và follow TikTok, Facebook"> Buff TikTok / FB</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Quyền lợi các hạng VIP thế nào?"> Hạng VIP</button>' +
+      '<button type="button" class="cun-ai-chip" data-q="Kiểm tra đơn hàng gần nhất của mình"> Tra cứu đơn</button>' +
     '</div>' +
     '<form class="cun-ai-form" id="cunAiForm">' +
       '<input type="text" id="cunAiInput" placeholder="Hỏi Cún AI bất cứ điều gì..." autocomplete="off" />' +
@@ -2087,7 +2087,7 @@ function initCunAIWidget() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ai-open-pkg-btn';
-        btn.textContent = '🛒 Mở & Đặt gói này ngay';
+        btn.textContent = ' Mở & Đặt gói này ngay';
         btn.addEventListener('click', () => {
           box.classList.remove('open');
           openProductModal(prodId);
@@ -2100,7 +2100,7 @@ function initCunAIWidget() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ai-open-pkg-btn';
-        btn.textContent = '🚀 Mở bảng đặt Buff ngay';
+        btn.textContent = ' Mở bảng đặt Buff ngay';
         btn.addEventListener('click', () => {
           box.classList.remove('open');
           openBuffModal(platform, itemId);

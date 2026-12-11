@@ -56,6 +56,7 @@ const CATALOG_SUMMARY = [
     { id: 'ai-gpt-go', name: 'ChatGPT GO 1 tháng', price: 80000 },
     { id: 'ai-gpt-cheap', name: 'ChatGPT Plus giá rẻ 1 tháng', price: 120000 },
     { id: 'ai-gpt-plus', name: 'ChatGPT PLUS 1 tháng', price: 179000 },
+    { id: 'ai-claude-pro', name: 'Claude Pro', price: 0 },
     { id: 'ai-gpt-pro', name: 'ChatGPT Plus 1 tháng (riêng)', price: 369000 }
   ]},
   { id: 'gemini-office', name: 'Google Gemini & Office', items: [
@@ -201,13 +202,15 @@ export default async function handler(req, res) {
       if (action === 'state') {
         const [priceRows, giftRows] = await Promise.all([
           sbFetch('price_overrides?select=variant_id,price'),
-          sbFetch('giftcodes?active=eq.true&select=code,amount,active,max_uses,used_count')
+          sbFetch('giftcodes?active=eq.true&select=code,amount,active,max_uses,used_count'),
+          sbFetch('bot_state?key=eq.stock_overrides&limit=1')
         ]);
 
         const priceOverrides = {};
         (priceRows || []).forEach((r) => {
           priceOverrides[r.variant_id] = Number(r.price);
         });
+        const stockOverrides = stockRows?.[0]?.value || {};
 
         const giftcodes = {};
         (giftRows || []).forEach((g) => {
@@ -257,7 +260,7 @@ export default async function handler(req, res) {
           }
         }
 
-        return res.status(200).json({ ok: true, priceOverrides, giftcodes, user, deposits, orders });
+        return res.status(200).json({ ok: true, priceOverrides, stockOverrides, giftcodes, user, deposits, orders });
       }
 
       if (txId) {
@@ -307,22 +310,176 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-     if (text === '/start' || text === '/help' || text === '/menu') {
+      const pendingActRows = await sbFetch(`bot_state?key=eq.pending_action_${chatId}&limit=1`);
+      const pendingAction = pendingActRows?.[0]?.value || null;
+
+      if (pendingAction && !text.startsWith('/')) {
+        await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' });
+        const parts = text.trim().split(/\s+/);
+
+        if (pendingAction.type === 'congtien') {
+          const username = (parts[0] || '').toLowerCase();
+          const amount = parseInt(parts[1], 10);
+          if (!username || !amount || amount <= 0) {
+            await tgApi('sendMessage', { chat_id: chatId, text: '❌ Sai định dạng. Ví dụ đúng: <code>trunghai 50000</code>', parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const user = await getUserByUsername(username);
+          if (!user) {
+            await tgApi('sendMessage', { chat_id: chatId, text: `❌ Không tìm thấy tài khoản <b>@${username}</b>.`, parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const newBalance = Number(user.balance || 0) + amount;
+          const newTotalDep = Number(user.total_deposited || 0) + amount;
+          const vip = calcVipInfo(newTotalDep);
+          await sbFetch(`users?username=eq.${encodeURIComponent(username)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ balance: newBalance, total_deposited: newTotalDep, role: vip.role, vip_level: vip.level })
+          });
+          await sbFetch('transactions', {
+            method: 'POST',
+            body: JSON.stringify({
+              tx_id: 'ADJ' + Date.now().toString().slice(-7),
+              username,
+              full_name: user.full_name,
+              amount,
+              transfer_content: 'Admin cộng tiền thủ công',
+              status: 'approved',
+              display_time: nowVn()
+            })
+          });
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: `✅ Đã cộng <b>+${formatVnd(amount)}</b> cho <b>@${username}</b>.\nSố dư mới: <b>${formatVnd(newBalance)}</b> (${vip.role}).`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (pendingAction.type === 'trutien') {
+          const username = (parts[0] || '').toLowerCase();
+          const amount = parseInt(parts[1], 10);
+          if (!username || !amount || amount <= 0) {
+            await tgApi('sendMessage', { chat_id: chatId, text: '❌ Sai định dạng. Ví dụ đúng: <code>trunghai 20000</code>', parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const user = await getUserByUsername(username);
+          if (!user) {
+            await tgApi('sendMessage', { chat_id: chatId, text: `❌ Không tìm thấy tài khoản <b>@${username}</b>.`, parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const newBalance = Math.max(0, Number(user.balance || 0) - amount);
+          await sbFetch(`users?username=eq.${encodeURIComponent(username)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ balance: newBalance })
+          });
+          await sbFetch('transactions', {
+            method: 'POST',
+            body: JSON.stringify({
+              tx_id: 'SUB' + Date.now().toString().slice(-7),
+              username,
+              full_name: user.full_name,
+              amount: -amount,
+              transfer_content: 'Admin trừ tiền thủ công',
+              status: 'approved',
+              display_time: nowVn()
+            })
+          });
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: `✅ Đã trừ <b>-${formatVnd(amount)}</b> của <b>@${username}</b>.\nSố dư còn lại: <b>${formatVnd(newBalance)}</b>.`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (pendingAction.type === 'taocode') {
+          if (parts.length < 2) {
+            await tgApi('sendMessage', { chat_id: chatId, text: '❌ Sai định dạng. Ví dụ: <code>SALE20 20% 50000 10</code> hoặc <code>CUN50K 50000 10</code>', parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const code = parts[0].toUpperCase();
+          const rawVal = parts[1];
+          const isPercent = rawVal.endsWith('%');
+          let storedAmount = 0;
+          let maxUses = 10;
+          let replyText = '';
+          if (isPercent) {
+            const pct = Math.min(100, Math.max(1, parseInt(rawVal.replace('%', ''), 10) || 10));
+            const maxDiscount = Math.max(1000, parseInt(parts[2], 10) || 50000);
+            maxUses = Math.max(1, parseInt(parts[3], 10) || 10);
+            storedAmount = -(pct * 1000000 + Math.floor(maxDiscount / 1000));
+            replyText = `✅ <b>ĐÃ TẠO GIFTCODE GIẢM %</b>\n• Mã: <code>${code}</code>\n• Mức giảm: <b>${pct}%</b> (tối đa ${maxDiscount.toLocaleString('vi-VN')}đ)\n• Số lượt: <b>${maxUses} lượt</b>`;
+          } else {
+            storedAmount = Math.max(1000, parseInt(rawVal, 10) || 0);
+            maxUses = Math.max(1, parseInt(parts[2], 10) || 10);
+            replyText = `✅ <b>ĐÃ TẠO GIFTCODE CỘNG SỐ DƯ</b>\n• Mã: <code>${code}</code>\n• Giá trị: <b>+${storedAmount.toLocaleString('vi-VN')}đ</b>\n• Số lượt: <b>${maxUses} lượt</b>`;
+          }
+          await sbFetch(`giftcodes?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
+          await sbFetch('giftcodes', {
+            method: 'POST',
+            body: JSON.stringify({ code, amount: storedAmount, max_uses: maxUses, used_count: 0, active: true })
+          });
+          await tgApi('sendMessage', { chat_id: chatId, text: replyText, parse_mode: 'HTML' });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (pendingAction.type === 'resetpass') {
+          const username = (parts[0] || '').toLowerCase();
+          const newPass = parts[1] || '';
+          if (!username || newPass.length < 6) {
+            await tgApi('sendMessage', { chat_id: chatId, text: '❌ Sai định dạng (mật khẩu >= 6 ký tự). Ví dụ: <code>trunghai 123456</code>', parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const user = await getUserByUsername(username);
+          if (!user) {
+            await tgApi('sendMessage', { chat_id: chatId, text: `❌ Không tìm thấy tài khoản <b>@${username}</b>.`, parse_mode: 'HTML' });
+            return res.status(200).json({ ok: true });
+          }
+          const newHash = await hashPasswordServer(newPass);
+          await sbFetch(`users?username=eq.${encodeURIComponent(username)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ password_hash: newHash })
+          });
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: `✅ Đã đặt lại mật khẩu mới cho <b>@${username}</b> thành: <code>${newPass}</code>`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+      }
+
+if (text === '/start' || text === '/help' || text === '/menu') {
+        await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' });
+        await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' });
         await tgApi('sendMessage', {
           chat_id: chatId,
-          text: [
-            '<b>QUẢN LÝ CÚN STORE</b>',
-            '',
-            '• <code>/doanhthu</code> — Xem thống kê nạp tiền & đơn hàng',
-            '• <code>/suagia</code> — Mở bảng giá chọn gói để sửa giá',
-            '• <code>/congtien &lt;username&gt; &lt;số_tiền&gt;</code> — Cộng tiền thủ công',
-            '• <code>/trutien &lt;username&gt; &lt;số_tiền&gt;</code> — Trừ tiền thủ công',
-            '• <code>/giftcode &lt;MÃ&gt; &lt;số_tiền&gt; [số_lượt]</code> — Tạo Giftcode',
-            '• <code>/taocode &lt;MÃ&gt; &lt;số_phần trăm&gt; [số_lượt]</code> — Tạo Giftcode',
-            '• <code>/xoagiftcode &lt;MÃ&gt;</code> — Xóa vĩnh viễn Giftcode',
-            '• <code>/resetpass &lt;username&gt; &lt;mk_mới&gt;</code> — Đặt lại mật khẩu khách'
-          ].join('\n'),
-          parse_mode: 'HTML'
+          text: '<b>🎛️ BẢNG ĐIỀU KHIỂN QUẢN LÝ CÚN STORE</b>\nChọn chức năng cần thao tác bên dưới:',
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '📊 Doanh thu', callback_data: 'menu:doanhthu' },
+                { text: '💰 Sửa giá', callback_data: 'menu:suagia' }
+              ],
+              [
+                { text: '🔴 Báo hết hàng', callback_data: 'menu:hethang' },
+                { text: '🟢 Mở còn hàng', callback_data: 'menu:conhang' }
+              ],
+              [
+                { text: '➕ Cộng tiền', callback_data: 'menu:congtien' },
+                { text: '➖ Trừ tiền', callback_data: 'menu:trutien' }
+              ],
+              [
+                { text: '🎟️ Tạo Giftcode', callback_data: 'menu:taocode' },
+                { text: '🗑️ Xóa Giftcode', callback_data: 'menu:xoagiftcode' }
+              ],
+              [
+                { text: '🔑 Đổi mật khẩu khách', callback_data: 'menu:resetpass' }
+              ]
+            ]
+          }
         });
         return res.status(200).json({ ok: true });
       }
@@ -493,6 +650,63 @@ export default async function handler(req, res) {
           chat_id: chatId,
           text: `Đã cộng <b>+${formatVnd(amount)}</b> cho <b>@${username}</b>.\nSố dư mới: <b>${formatVnd(newBalance)}</b> (${vip.role}).`,
           parse_mode: 'HTML'
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      if (text.startsWith('/hethang') || text.startsWith('/conhang')) {
+        const parts = text.trim().split(/\s+/);
+        const cmd = parts[0].toLowerCase();
+        const isOut = cmd === '/hethang';
+        const mode = isOut ? 'out' : 'in';
+        const targetId = (parts[1] || '').trim().toLowerCase();
+
+        // Cách 1: Nhập kèm mã gói (vd: /hethang yt-1m-up)
+        if (targetId) {
+          let foundItem = null;
+          for (const cat of CATALOG_SUMMARY) {
+            const match = cat.items.find((i) => i.id.toLowerCase() === targetId);
+            if (match) {
+              foundItem = match;
+              break;
+            }
+          }
+
+          const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1');
+          const stockOverrides = Object.assign({}, stockRows?.[0]?.value || {});
+          stockOverrides[targetId] = isOut;
+
+          await sbFetch('bot_state', {
+            method: 'POST',
+            prefer: 'resolution=merge-duplicates,return=representation',
+            body: JSON.stringify({
+              key: 'stock_overrides',
+              value: stockOverrides
+            })
+          });
+
+          const label = foundItem ? `${foundItem.name} (<code>${targetId}</code>)` : `<code>${targetId}</code>`;
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: isOut
+              ? `🔴 Đã chuyển ${label} sang trạng thái <b>HẾT HÀNG</b>.`
+              : `🟢 Đã mở lại ${label} sang trạng thái <b>CÒN HÀNG</b>.`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        // Cách 2: Không nhập mã -> Mở menu bấm nút chọn danh mục
+        const keyboard = CATALOG_SUMMARY.map((cat) => [
+          { text: cat.name, callback_data: `stockcat:${mode}:${cat.id}` }
+        ]);
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: isOut
+            ? '🔴 <b>CHỌN DANH MỤC ĐỂ BÁO HẾT HÀNG:</b>'
+            : '🟢 <b>CHỌN DANH MỤC ĐỂ MỞ CÒN HÀNG:</b>',
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: keyboard }
         });
         return res.status(200).json({ ok: true });
       }
@@ -670,6 +884,202 @@ export default async function handler(req, res) {
       }
 
       const [action, arg1, arg2] = (cq.data || '').split(':');
+      if (action === 'menu' || action === 'delgift') {
+        const chatId = String(cq.message.chat.id);
+        const mainKeyboard = [
+          [
+            { text: '📊 Doanh thu', callback_data: 'menu:doanhthu' },
+            { text: '💰 Sửa giá', callback_data: 'menu:suagia' }
+          ],
+          [
+            { text: '🔴 Báo hết hàng', callback_data: 'menu:hethang' },
+            { text: '🟢 Mở còn hàng', callback_data: 'menu:conhang' }
+          ],
+          [
+            { text: '➕ Cộng tiền', callback_data: 'menu:congtien' },
+            { text: '➖ Trừ tiền', callback_data: 'menu:trutien' }
+          ],
+          [
+            { text: '🎟️ Tạo Giftcode', callback_data: 'menu:taocode' },
+            { text: '🗑️ Xóa Giftcode', callback_data: 'menu:xoagiftcode' }
+          ],
+          [
+            { text: '🔑 Đổi mật khẩu khách', callback_data: 'menu:resetpass' }
+          ]
+        ];
+
+        if (action === 'delgift' && arg1) {
+          await sbFetch(`giftcodes?code=eq.${encodeURIComponent(arg1)}`, { method: 'DELETE' });
+          await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: `Đã xóa mã ${arg1}` });
+        } else {
+          await tgApi('answerCallbackQuery', { callback_query_id: cq.id });
+        }
+
+        if (arg1 === 'back') {
+          await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' });
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: '<b>🎛️ BẢNG ĐIỀU KHIỂN QUẢN LÝ CÚN STORE</b>\nChọn chức năng cần thao tác bên dưới:',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: mainKeyboard }
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (arg1 === 'doanhthu') {
+          const [users, txs, orders] = await Promise.all([
+            sbFetch('users?select=username'),
+            sbFetch('transactions?status=eq.approved&select=amount,transfer_content'),
+            sbFetch('orders?select=total,status')
+          ]);
+          const totalUsers = (users || []).length;
+          const totalDeposited = (txs || [])
+            .filter((t) => Number(t.amount) > 0 && !String(t.transfer_content || '').startsWith('GIFTCODE') && !String(t.transfer_content || '').startsWith('Hoàn tiền'))
+            .reduce((s, t) => s + Number(t.amount), 0);
+          const totalOrderRevenue = (orders || [])
+            .filter((o) => !String(o.status || '').includes('Đã hủy'))
+            .reduce((s, o) => s + Number(o.total || 0), 0);
+          const pendingOrders = (orders || []).filter((o) => String(o.status || '').includes('Đang xử lý') || String(o.status || '').includes('Đang chạy')).length;
+          const doneOrders = (orders || []).filter((o) => String(o.status || '').includes('Hoàn thành')).length;
+
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: [
+              '<b>📊 BÁO CÁO THỐNG KÊ CÚN STORE</b>',
+              '',
+              `• Tổng thành viên: <b>${totalUsers}</b> khách`,
+              `• Tổng tiền khách đã nạp: <b>${formatVnd(totalDeposited)}</b>`,
+              `• Doanh thu đơn hàng: <b>${formatVnd(totalOrderRevenue)}</b>`,
+              `• Đơn đang chờ giao/chạy: <b>${pendingOrders}</b> đơn`,
+              `• Đơn đã hoàn thành: <b>${doneOrders}</b> đơn`
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: '« Quay lại Menu', callback_data: 'menu:back' }]] }
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (arg1 === 'suagia') {
+          const keyboard = CATALOG_SUMMARY.map((cat) => [{ text: cat.name, callback_data: `editcat:${cat.id}` }]);
+          keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: '<b>💰 CHỌN DANH MỤC CẦN SỬA GIÁ:</b>',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: keyboard }
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (arg1 === 'hethang' || arg1 === 'conhang') {
+          const mode = arg1 === 'hethang' ? 'out' : 'in';
+          const keyboard = CATALOG_SUMMARY.map((cat) => [{ text: cat.name, callback_data: `stockcat:${mode}:${cat.id}` }]);
+          keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: mode === 'out' ? '🔴 <b>CHỌN DANH MỤC ĐỂ BÁO HẾT HÀNG:</b>' : '🟢 <b>CHỌN DANH MỤC ĐỂ MỞ CÒN HÀNG:</b>',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: keyboard }
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (arg1 === 'xoagiftcode' || action === 'delgift') {
+          const activeGifts = await sbFetch('giftcodes?active=eq.true&select=code,amount');
+          const keyboard = (activeGifts || []).map((g) => {
+            const amt = Number(g.amount || 0);
+            const desc = amt < 0 ? `Giảm ${Math.floor(Math.abs(amt) / 1000000)}%` : formatVnd(amt);
+            return [{ text: `🗑️ Xóa ${g.code} (${desc})`, callback_data: `delgift:${g.code}` }];
+          });
+          keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: (activeGifts && activeGifts.length)
+              ? '<b>🗑️ BẤM VÀO GIFTCODE MUỐN XÓA VĨNH VIỄN:</b>'
+              : 'Hiện không có Giftcode nào đang hoạt động.',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: keyboard }
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        const prompts = {
+          congtien: '➕ <b>CỘNG TIỀN KHÁCH HÀNG</b>\nHãy nhắn: <code>username số_tiền</code>\nVí dụ: <code>trunghai 50000</code>',
+          trutien: '➖ <b>TRỪ TIỀN KHÁCH HÀNG</b>\nHãy nhắn: <code>username số_tiền</code>\nVí dụ: <code>trunghai 20000</code>',
+          taocode: '🎟️ <b>TẠO GIFTCODE MỚI</b>\n• Giảm %: <code>SALE20 20% 50000 10</code> (Mã | % | Tối đa | Lượt)\n• Cộng tiền: <code>CUN50K 50000 10</code> (Mã | Tiền | Lượt)',
+          resetpass: '🔑 <b>ĐỔI MẬT KHẨU KHÁCH</b>\nHãy nhắn: <code>username mật_khẩu_mới</code>\nVí dụ: <code>trunghai 123456</code>'
+        };
+
+        if (prompts[arg1]) {
+          await sbFetch('bot_state', {
+            method: 'POST',
+            prefer: 'resolution=merge-duplicates,return=representation',
+            body: JSON.stringify({ key: `pending_action_${chatId}`, value: { type: arg1 } })
+          });
+          await tgApi('editMessageText', {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: prompts[arg1],
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: '« Hủy & Quay lại Menu', callback_data: 'menu:back' }]] }
+          });
+          return res.status(200).json({ ok: true });
+        }
+      }
+
+      if (action === 'stockcat' || action === 'stockset') {
+        const mode = arg1;
+        const catId = arg2;
+        const itemId = (cq.data || '').split(':')[3] || '';
+        const cat = CATALOG_SUMMARY.find((c) => c.id === catId);
+        if (!cat) return res.status(200).json({ ok: true });
+
+        const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1');
+        const stockOverrides = Object.assign({}, stockRows?.[0]?.value || {});
+
+        let toastMsg = '';
+        if (action === 'stockset' && itemId) {
+          const isOut = mode === 'out';
+          stockOverrides[itemId] = isOut;
+          await sbFetch('bot_state', {
+            method: 'POST',
+            prefer: 'resolution=merge-duplicates,return=representation',
+            body: JSON.stringify({
+              key: 'stock_overrides',
+              value: stockOverrides
+            })
+          });
+          const targetObj = cat.items.find((i) => i.id === itemId);
+          toastMsg = `${isOut ? '🔴 Đã báo Hết hàng:' : '🟢 Đã mở Còn hàng:'} ${targetObj ? targetObj.name : itemId}`;
+        }
+
+        const keyboard = cat.items.map((item) => {
+          const isCurrentlyOut = stockOverrides[item.id] !== undefined
+            ? Boolean(stockOverrides[item.id])
+            : item.id === 'ai-claude-pro';
+          const badge = isCurrentlyOut ? '🔴 HẾT HÀNG' : '🟢 Còn hàng';
+          return [{
+            text: `${badge} — ${item.name}`,
+            callback_data: `stockset:${mode}:${cat.id}:${item.id}`
+          }];
+        });
+        keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
+
+        await tgApi('editMessageText', {
+          chat_id: cq.message.chat.id,
+          message_id: cq.message.message_id,
+          text: `${mode === 'out' ? '🔴' : '🟢'} <b>${cat.name}</b> — Bấm vào gói để đổi trạng thái:`,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: keyboard }
+        });
+        await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: toastMsg });
+        return res.status(200).json({ ok: true });
+      }
 
       if (action === 'editcat') {
         const cat = CATALOG_SUMMARY.find((c) => c.id === arg1);

@@ -1799,6 +1799,7 @@ body.dark-theme .cun-puppy-bubble::after,
   animation: puppyHeartRise 0.85s ease-out forwards;
 }
 
+/* === HỘP CHAT CÚN AI MỞ CẠNH CHÚ CÚN === */
 /* === HỘP CHAT CÚN AI NÂNG CẤP ANIMATION === */
 @keyframes cunChatPopIn {
   0% {
