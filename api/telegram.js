@@ -1,7 +1,8 @@
-// Vercel Serverless Function: Cún Store Full Suite (Telegram Bot + Supabase + VIP Discount + Order Management)
+// Vercel Serverless Function: Cún Store Full Suite (Telegram Bot + Supabase + VIP Discount + Stock & Order Management)
 // Biến môi trường: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 import pushModule from './push.js';
 const { sendPushToUser } = pushModule;
+
 const CATALOG_SUMMARY = [
   { id: 'discord-nitro', name: 'Discord Nitro & Deco', items: [
     { id: 'dn-boost-1m', name: 'Nitro Boost 1 tháng', price: 90000 },
@@ -18,15 +19,15 @@ const CATALOG_SUMMARY = [
     { id: 'sp-12m', name: 'Spotify 12 tháng chính chủ', price: 300000 }
   ]},
   { id: 'youtube-premium', name: 'YouTube Premium', items: [
-    { id: 'yt-1m-up', name: 'YouTube 1 tháng nâng chính chủ', price: 30000 },
-    { id: 'yt-1m-ready', name: 'YouTube 1 tháng sẵn hàng', price: 35000 },
+    { id: 'yt-1m-up', name: 'YouTube 1 tháng nâng chính chủ', price: 35000 },
+    { id: 'yt-1m-ready', name: 'YouTube 1 tháng sẵn hàng', price: 40000 },
     { id: 'yt-3m', name: 'YouTube 3 tháng', price: 120000 },
     { id: 'yt-1y-pc', name: 'YouTube 1 năm PC', price: 330000 }
   ]},
   { id: 'netflix-premium', name: 'Netflix Premium', items: [
     { id: 'nf-tv', name: 'Netflix Premium TV', price: 45000 },
     { id: 'nf-4k-flash', name: 'Netflix 4K Flash Sale', price: 57000 },
-    { id: 'nf-4k-hdr', name: 'Netflix 4K + HDR 1 tháng', price: 70000 }
+    { id: 'nf-4k-hdr', name: 'Netflix 4K + HDR 1 tháng', price: 85000 }
   ]},
   { id: 'locket-gold', name: 'Locket Gold', items: [
     { id: 'lk-v1', name: 'Locket Gold v1', price: 35000 },
@@ -49,22 +50,22 @@ const CATALOG_SUMMARY = [
     { id: 'cc-1m-up', name: 'CapCut Pro 1 tháng chính chủ', price: 130000 },
     { id: 'cc-1y', name: 'CapCut Pro 1 năm', price: 900000 }
   ]},
-{ id: 'ai-tools', name: 'AI & Trí Tuệ Nhân Tạo', items: [
+  { id: 'ai-tools', name: 'AI & Trí Tuệ Nhân Tạo', items: [
+    { id: 'ai-claude-pro', name: 'Claude Pro', price: 0 },
     { id: 'ai-super-grok', name: 'Super Grok 1 tháng (tài khoản cấp)', price: 180000 },
     { id: 'ai-muse-buff', name: 'Buff 1 tỷ token Muse AI', price: 39000 },
     { id: 'ai-muse-acc', name: 'Muse AI 1 tỷ token', price: 79000 },
     { id: 'ai-gpt-go', name: 'ChatGPT GO 1 tháng', price: 80000 },
     { id: 'ai-gpt-cheap', name: 'ChatGPT Plus giá rẻ 1 tháng', price: 120000 },
     { id: 'ai-gpt-plus', name: 'ChatGPT PLUS 1 tháng', price: 179000 },
-    { id: 'ai-claude-pro', name: 'Claude Pro', price: 0 },
     { id: 'ai-gpt-pro', name: 'ChatGPT Plus 1 tháng (riêng)', price: 369000 }
   ]},
   { id: 'gemini-office', name: 'Google Gemini & Office', items: [
     { id: 'go-gem-18m-1', name: 'Gemini Pro 18 tháng (sale)', price: 129000 },
     { id: 'go-gem-18m-2', name: 'Gemini AI Pro 18 tháng', price: 179000 },
     { id: 'go-ai-plus-12m', name: 'Google AI Plus 12 tháng', price: 189000 },
-    { id: 'go-ai-pro-12m', name: 'Google AI Pro 12 tháng', price: 250000 },
-    { id: 'go-off-365', name: 'Office 365 1 năm', price: 300000 },
+    { id: 'go-ai-pro-12m', name: 'Google AI Pro 12 tháng', price: 300000 },
+    { id: 'go-off-365', name: 'Office 365 1 năm', price: 250000 },
     { id: 'go-off-perm', name: 'Office vĩnh viễn crack', price: 350000 }
   ]},
   { id: 'photo-video-apps', name: 'App Chỉnh Ảnh & Video', items: [
@@ -200,17 +201,18 @@ export default async function handler(req, res) {
       const { action, txId, username } = req.query || {};
 
       if (action === 'state') {
-        const [priceRows, giftRows] = await Promise.all([
-          sbFetch('price_overrides?select=variant_id,price'),
-          sbFetch('giftcodes?active=eq.true&select=code,amount,active,max_uses,used_count'),
-          sbFetch('bot_state?key=eq.stock_overrides&limit=1')
+        const [priceRows, giftRows, stockRows] = await Promise.all([
+          sbFetch('price_overrides?select=variant_id,price').catch(() => []),
+          sbFetch('giftcodes?active=eq.true&select=code,amount,active,max_uses,used_count').catch(() => []),
+          sbFetch('bot_state?key=eq.stock_overrides&limit=1').catch(() => [])
         ]);
 
         const priceOverrides = {};
         (priceRows || []).forEach((r) => {
           priceOverrides[r.variant_id] = Number(r.price);
         });
-        const stockOverrides = stockRows?.[0]?.value || {};
+
+        const stockOverrides = (stockRows && stockRows[0] && stockRows[0].value) || {};
 
         const giftcodes = {};
         (giftRows || []).forEach((g) => {
@@ -231,8 +233,8 @@ export default async function handler(req, res) {
           if (uRow) {
             user = sanitizeUser(uRow);
             const [txRows, ordRows] = await Promise.all([
-              sbFetch(`transactions?username=eq.${encodeURIComponent(uname)}&order=created_at.desc&limit=50`),
-              sbFetch(`orders?username=eq.${encodeURIComponent(uname)}&order=created_at.desc&limit=50`)
+              sbFetch(`transactions?username=eq.${encodeURIComponent(uname)}&order=created_at.desc&limit=50`).catch(() => []),
+              sbFetch(`orders?username=eq.${encodeURIComponent(uname)}&order=created_at.desc&limit=50`).catch(() => [])
             ]);
             deposits = (txRows || []).map((t) => ({
               txId: t.tx_id,
@@ -286,7 +288,8 @@ export default async function handler(req, res) {
 
       if (chatId !== ADMIN_CHAT_ID) return res.status(200).json({ ok: true });
 
-      const pendingRows = await sbFetch(`bot_state?key=eq.pending_edit_${chatId}&limit=1`);
+      // 1. Đang chờ nhập giá mới
+      const pendingRows = await sbFetch(`bot_state?key=eq.pending_edit_${chatId}&limit=1`).catch(() => []);
       const pendingEdit = pendingRows?.[0]?.value || null;
 
       if (pendingEdit && /^\d+$/.test(text)) {
@@ -304,13 +307,14 @@ export default async function handler(req, res) {
 
         await tgApi('sendMessage', {
           chat_id: chatId,
-          text: `Đã cập nhật giá mới cho <b>${pendingEdit.variantName}</b>: <b>${formatVnd(newPrice)}</b>.`,
+          text: `✅ Đã cập nhật giá mới cho <b>${pendingEdit.variantName}</b>: <b>${formatVnd(newPrice)}</b>.`,
           parse_mode: 'HTML'
         });
         return res.status(200).json({ ok: true });
       }
 
-      const pendingActRows = await sbFetch(`bot_state?key=eq.pending_action_${chatId}&limit=1`);
+      // 2. Đang chờ nhập dữ liệu từ Menu nút bấm (cộng tiền / trừ tiền / tạo code / đổi pass)
+      const pendingActRows = await sbFetch(`bot_state?key=eq.pending_action_${chatId}&limit=1`).catch(() => []);
       const pendingAction = pendingActRows?.[0]?.value || null;
 
       if (pendingAction && !text.startsWith('/')) {
@@ -450,9 +454,10 @@ export default async function handler(req, res) {
         }
       }
 
-if (text === '/start' || text === '/help' || text === '/menu') {
-        await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' });
-        await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' });
+      // 3. Lệnh /menu hiện bảng điều khiển nút bấm trực quan
+      if (text === '/start' || text === '/help' || text === '/menu') {
+        await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' }).catch(() => {});
+        await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' }).catch(() => {});
         await tgApi('sendMessage', {
           chat_id: chatId,
           text: '<b>🎛️ BẢNG ĐIỀU KHIỂN QUẢN LÝ CÚN STORE</b>\nChọn chức năng cần thao tác bên dưới:',
@@ -506,7 +511,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         await tgApi('sendMessage', {
           chat_id: chatId,
           text: [
-            '<b>BÁO CÁO THỐNG KÊ CÚN STORE</b>',
+            '<b>📊 BÁO CÁO THỐNG KÊ CÚN STORE</b>',
             '',
             `• Tổng thành viên: <b>${totalUsers}</b> khách`,
             `• Tổng tiền khách đã nạp: <b>${formatVnd(totalDeposited)}</b>`,
@@ -519,77 +524,133 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         return res.status(200).json({ ok: true });
       }
 
+      if (text.startsWith('/hethang') || text.startsWith('/conhang')) {
+        const parts = text.trim().split(/\s+/);
+        const cmd = parts[0].toLowerCase();
+        const isOut = cmd === '/hethang';
+        const mode = isOut ? 'out' : 'in';
+        const targetId = (parts[1] || '').trim().toLowerCase();
+
+        if (targetId) {
+          let foundItem = null;
+          for (const cat of CATALOG_SUMMARY) {
+            const match = cat.items.find((i) => i.id.toLowerCase() === targetId);
+            if (match) {
+              foundItem = match;
+              break;
+            }
+          }
+
+          const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1').catch(() => []);
+          const stockOverrides = Object.assign({}, stockRows?.[0]?.value || {});
+          stockOverrides[targetId] = isOut;
+
+          await sbFetch('bot_state', {
+            method: 'POST',
+            prefer: 'resolution=merge-duplicates,return=representation',
+            body: JSON.stringify({
+              key: 'stock_overrides',
+              value: stockOverrides
+            })
+          });
+
+          const label = foundItem ? `${foundItem.name} (<code>${targetId}</code>)` : `<code>${targetId}</code>`;
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text: isOut
+              ? `🔴 Đã chuyển ${label} sang trạng thái <b>HẾT HÀNG</b>.`
+              : `🟢 Đã mở lại ${label} sang trạng thái <b>CÒN HÀNG</b>.`,
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        const keyboard = CATALOG_SUMMARY.map((cat) => [
+          { text: cat.name, callback_data: `stockcat:${mode}:${cat.id}` }
+        ]);
+        keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: isOut
+            ? '🔴 <b>CHỌN DANH MỤC ĐỂ BÁO HẾT HÀNG:</b>'
+            : '🟢 <b>CHỌN DANH MỤC ĐỂ MỞ CÒN HÀNG:</b>',
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: keyboard }
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       if (text.startsWith('/taocode')) {
-    const parts = text.trim().split(/\s+/);
-    if (parts.length < 3) {
-      await tgApi('sendMessage', {
-        chat_id: chatId,
-        text:
-          '<b>Cú pháp tạo Giftcode:</b>\n' +
-          '• Giảm theo %: <code>/taocode SALE20 20% 50000 10</code> (Mã | % giảm | Giảm tối đa | Lượt)\n' +
-          '• Cộng số dư: <code>/taocode CUN50K 50000 10</code> (Mã | Số tiền | Lượt)',
-        parse_mode: 'HTML'
-      });
-      return res.status(200).json({ ok: true });
-    }
+        const parts = text.trim().split(/\s+/);
+        if (parts.length < 3) {
+          await tgApi('sendMessage', {
+            chat_id: chatId,
+            text:
+              '<b>Cú pháp tạo Giftcode:</b>\n' +
+              '• Giảm theo %: <code>/taocode SALE20 20% 50000 10</code> (Mã | % giảm | Giảm tối đa | Lượt)\n' +
+              '• Cộng số dư: <code>/taocode CUN50K 50000 10</code> (Mã | Số tiền | Lượt)',
+            parse_mode: 'HTML'
+          });
+          return res.status(200).json({ ok: true });
+        }
 
-    const code = parts[1].toUpperCase();
-    const rawVal = parts[2];
-    const isPercent = rawVal.endsWith('%');
+        const code = parts[1].toUpperCase();
+        const rawVal = parts[2];
+        const isPercent = rawVal.endsWith('%');
 
-    let storedAmount = 0;
-    let maxUses = 10;
-    let replyText = '';
+        let storedAmount = 0;
+        let maxUses = 10;
+        let replyText = '';
 
-    if (isPercent) {
-      const pct = Math.min(100, Math.max(1, parseInt(rawVal.replace('%', ''), 10) || 10));
-      const maxDiscount = Math.max(1000, parseInt(parts[3], 10) || 50000);
-      maxUses = Math.max(1, parseInt(parts[4], 10) || 10);
-      // Mã hóa giảm % vào cột amount sẵn có trên Supabase (không cần sửa bảng)
-      storedAmount = -(pct * 1000000 + Math.floor(maxDiscount / 1000));
-      replyText =
-        `✅ <b>ĐÃ TẠO GIFTCODE GIẢM %</b>\n` +
-        `• Mã: <code>${code}</code>\n` +
-        `• Mức giảm: <b>${pct}%</b> (tối đa ${maxDiscount.toLocaleString('vi-VN')}đ)\n` +
-        `• Số lượt: <b>${maxUses} lượt</b>`;
-    } else {
-      storedAmount = Math.max(1000, parseInt(rawVal, 10) || 0);
-      maxUses = Math.max(1, parseInt(parts[3], 10) || 10);
-      replyText =
-        `✅ <b>ĐÃ TẠO GIFTCODE CỘNG SỐ DƯ</b>\n` +
-        `• Mã: <code>${code}</code>\n` +
-        `• Giá trị: <b>+${storedAmount.toLocaleString('vi-VN')}đ</b>\n` +
-        `• Số lượt: <b>${maxUses} lượt</b>`;
-    }
+        if (isPercent) {
+          const pct = Math.min(100, Math.max(1, parseInt(rawVal.replace('%', ''), 10) || 10));
+          const maxDiscount = Math.max(1000, parseInt(parts[3], 10) || 50000);
+          maxUses = Math.max(1, parseInt(parts[4], 10) || 10);
+          storedAmount = -(pct * 1000000 + Math.floor(maxDiscount / 1000));
+          replyText =
+            `✅ <b>ĐÃ TẠO GIFTCODE GIẢM %</b>\n` +
+            `• Mã: <code>${code}</code>\n` +
+            `• Mức giảm: <b>${pct}%</b> (tối đa ${maxDiscount.toLocaleString('vi-VN')}đ)\n` +
+            `• Số lượt: <b>${maxUses} lượt</b>`;
+        } else {
+          storedAmount = Math.max(1000, parseInt(rawVal, 10) || 0);
+          maxUses = Math.max(1, parseInt(parts[3], 10) || 10);
+          replyText =
+            `✅ <b>ĐÃ TẠO GIFTCODE CỘNG SỐ DƯ</b>\n` +
+            `• Mã: <code>${code}</code>\n` +
+            `• Giá trị: <b>+${storedAmount.toLocaleString('vi-VN')}đ</b>\n` +
+            `• Số lượt: <b>${maxUses} lượt</b>`;
+        }
 
-    await sbFetch(`giftcodes?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
-    await sbFetch('giftcodes', {
-      method: 'POST',
-      body: JSON.stringify({
-        code,
-        amount: storedAmount,
-        max_uses: maxUses,
-        used_count: 0,
-        active: true
-      })
-    });
+        await sbFetch(`giftcodes?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
+        await sbFetch('giftcodes', {
+          method: 'POST',
+          body: JSON.stringify({
+            code,
+            amount: storedAmount,
+            max_uses: maxUses,
+            used_count: 0,
+            active: true
+          })
+        });
 
-    await tgApi('sendMessage', {
-      chat_id: chatId,
-      text: replyText,
-      parse_mode: 'HTML'
-    });
-    return res.status(200).json({ ok: true });
-  }
+        await tgApi('sendMessage', {
+          chat_id: chatId,
+          text: replyText,
+          parse_mode: 'HTML'
+        });
+        return res.status(200).json({ ok: true });
+      }
 
       if (text === '/suagia') {
-        await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' });
+        await sbFetch(`bot_state?key=eq.pending_edit_${chatId}`, { method: 'DELETE' }).catch(() => {});
         const keyboard = CATALOG_SUMMARY.map((cat) => [
           { text: cat.name, callback_data: `editcat:${cat.id}` }
         ]);
+        keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
         await tgApi('sendMessage', {
           chat_id: chatId,
-          text: '<b>CHỌN DANH MỤC CẦN SỬA GIÁ:</b>',
+          text: '<b>💰 CHỌN DANH MỤC CẦN SỬA GIÁ:</b>',
           parse_mode: 'HTML',
           reply_markup: { inline_keyboard: keyboard }
         });
@@ -650,63 +711,6 @@ if (text === '/start' || text === '/help' || text === '/menu') {
           chat_id: chatId,
           text: `Đã cộng <b>+${formatVnd(amount)}</b> cho <b>@${username}</b>.\nSố dư mới: <b>${formatVnd(newBalance)}</b> (${vip.role}).`,
           parse_mode: 'HTML'
-        });
-        return res.status(200).json({ ok: true });
-      }
-
-      if (text.startsWith('/hethang') || text.startsWith('/conhang')) {
-        const parts = text.trim().split(/\s+/);
-        const cmd = parts[0].toLowerCase();
-        const isOut = cmd === '/hethang';
-        const mode = isOut ? 'out' : 'in';
-        const targetId = (parts[1] || '').trim().toLowerCase();
-
-        // Cách 1: Nhập kèm mã gói (vd: /hethang yt-1m-up)
-        if (targetId) {
-          let foundItem = null;
-          for (const cat of CATALOG_SUMMARY) {
-            const match = cat.items.find((i) => i.id.toLowerCase() === targetId);
-            if (match) {
-              foundItem = match;
-              break;
-            }
-          }
-
-          const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1');
-          const stockOverrides = Object.assign({}, stockRows?.[0]?.value || {});
-          stockOverrides[targetId] = isOut;
-
-          await sbFetch('bot_state', {
-            method: 'POST',
-            prefer: 'resolution=merge-duplicates,return=representation',
-            body: JSON.stringify({
-              key: 'stock_overrides',
-              value: stockOverrides
-            })
-          });
-
-          const label = foundItem ? `${foundItem.name} (<code>${targetId}</code>)` : `<code>${targetId}</code>`;
-          await tgApi('sendMessage', {
-            chat_id: chatId,
-            text: isOut
-              ? `🔴 Đã chuyển ${label} sang trạng thái <b>HẾT HÀNG</b>.`
-              : `🟢 Đã mở lại ${label} sang trạng thái <b>CÒN HÀNG</b>.`,
-            parse_mode: 'HTML'
-          });
-          return res.status(200).json({ ok: true });
-        }
-
-        // Cách 2: Không nhập mã -> Mở menu bấm nút chọn danh mục
-        const keyboard = CATALOG_SUMMARY.map((cat) => [
-          { text: cat.name, callback_data: `stockcat:${mode}:${cat.id}` }
-        ]);
-        await tgApi('sendMessage', {
-          chat_id: chatId,
-          text: isOut
-            ? '🔴 <b>CHỌN DANH MỤC ĐỂ BÁO HẾT HÀNG:</b>'
-            : '🟢 <b>CHỌN DANH MỤC ĐỂ MỞ CÒN HÀNG:</b>',
-          parse_mode: 'HTML',
-          reply_markup: { inline_keyboard: keyboard }
         });
         return res.status(200).json({ ok: true });
       }
@@ -884,6 +888,8 @@ if (text === '/start' || text === '/help' || text === '/menu') {
       }
 
       const [action, arg1, arg2] = (cq.data || '').split(':');
+
+      // Xử lý bảng nút bấm /menu
       if (action === 'menu' || action === 'delgift') {
         const chatId = String(cq.message.chat.id);
         const mainKeyboard = [
@@ -916,7 +922,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         }
 
         if (arg1 === 'back') {
-          await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' });
+          await sbFetch(`bot_state?key=eq.pending_action_${chatId}`, { method: 'DELETE' }).catch(() => {});
           await tgApi('editMessageText', {
             chat_id: chatId,
             message_id: cq.message.message_id,
@@ -1032,6 +1038,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         }
       }
 
+      // Bấm nút chọn gói Còn hàng / Hết hàng
       if (action === 'stockcat' || action === 'stockset') {
         const mode = arg1;
         const catId = arg2;
@@ -1039,7 +1046,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         const cat = CATALOG_SUMMARY.find((c) => c.id === catId);
         if (!cat) return res.status(200).json({ ok: true });
 
-        const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1');
+        const stockRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1').catch(() => []);
         const stockOverrides = Object.assign({}, stockRows?.[0]?.value || {});
 
         let toastMsg = '';
@@ -1081,6 +1088,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
         return res.status(200).json({ ok: true });
       }
 
+      // Sửa giá danh mục & gói
       if (action === 'editcat') {
         const cat = CATALOG_SUMMARY.find((c) => c.id === arg1);
         if (!cat) return res.status(200).json({ ok: true });
@@ -1096,6 +1104,7 @@ if (text === '/start' || text === '/help' || text === '/menu') {
             callback_data: `edititem:${cat.id}:${item.id}`
           }];
         });
+        keyboard.push([{ text: '« Quay lại Menu', callback_data: 'menu:back' }]);
 
         await tgApi('editMessageText', {
           chat_id: cq.message.chat.id,
@@ -1369,17 +1378,17 @@ if (text === '/start' || text === '/help' || text === '/menu') {
 
       const rawGiftAmount = Number(gift.amount || 0);
       if (rawGiftAmount < 0) {
-      const absVal = Math.abs(rawGiftAmount);
-      const percent = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
-      const maxDiscount = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
-      return res.status(200).json({
-      ok: true,
-      type: 'percent',
-      code,
-      percent,
-      maxDiscount
-   });
- }
+        const absVal = Math.abs(rawGiftAmount);
+        const percent = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
+        const maxDiscount = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
+        return res.status(200).json({
+          ok: true,
+          type: 'percent',
+          code,
+          percent,
+          maxDiscount
+        });
+      }
 
       const amount = Number(gift.amount || 0);
       const newBalance = Number(user.balance || 0) + amount;
@@ -1461,93 +1470,100 @@ if (text === '/start' || text === '/help' || text === '/menu') {
       return res.status(200).json({ ok: tgRes.ok, txId });
     }
 
-    // ================= WEB API: ORDER (CÓ CHIẾT KHẤU VIP + NÚT DUYỆT ĐƠN TELEGRAM) =================
-   if (body.type === 'order') {
-    const { orderId, username, productName, variantName, qty, total, voucherCode, zalo, targetLink, note, createdAt } = body;
-    const uname = String(username || '').trim().toLowerCase();
-    const rawTotal = Number(total || 0);
-    const cleanVoucher = String(voucherCode || '').trim().toUpperCase();
+    // ================= WEB API: ORDER =================
+    if (body.type === 'order') {
+      const { orderId, username, productName, variantName, variantId, qty, total, voucherCode, zalo, targetLink, note, createdAt } = body;
+      const uname = String(username || '').trim().toLowerCase();
+      const rawTotal = Number(total || 0);
+      const cleanVoucher = String(voucherCode || '').trim().toUpperCase();
 
-    const user = await getUserByUsername(uname);
-    if (!user) return res.status(404).json({ ok: false, error: 'Tài khoản không tồn tại.' });
-
-    const vip = calcVipInfo(user.total_deposited);
-    const afterVip = Math.max(0, Math.round(rawTotal * (100 - vip.discountPct) / 100));
-
-    let voucherDisc = 0;
-    let validVoucherRow = null;
-    if (cleanVoucher) {
-      const vRows = await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}&limit=1`);
-      const vGift = vRows && vRows[0];
-      const usedList = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
-      if (vGift && vGift.active && Number(vGift.amount) < 0 && !usedList.includes(cleanVoucher)) {
-        const mUses = Number(vGift.max_uses || 0);
-        const uCount = Number(vGift.used_count || 0);
-        if (mUses === 0 || uCount < mUses) {
-          const absVal = Math.abs(Number(vGift.amount));
-          const pct = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
-          const maxD = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
-          const rawDisc = Math.floor((afterVip * pct) / 100);
-          voucherDisc = Math.min(afterVip, Math.min(rawDisc, maxD));
-          validVoucherRow = vGift;
+      if (variantId) {
+        const sRows = await sbFetch('bot_state?key=eq.stock_overrides&limit=1').catch(() => []);
+        const sMap = (sRows && sRows[0] && sRows[0].value) || {};
+        if (sMap[variantId] === true) {
+          return res.status(400).json({ ok: false, error: 'Gói dịch vụ này vừa hết hàng, vui lòng chọn gói khác.' });
         }
       }
-    }
 
-    const finalTotal = Math.max(0, afterVip - voucherDisc);
+      const user = await getUserByUsername(uname);
+      if (!user) return res.status(404).json({ ok: false, error: 'Tài khoản không tồn tại.' });
 
-    if (Number(user.balance || 0) < finalTotal) {
-      return res.status(400).json({ ok: false, error: 'Số dư tài khoản không đủ.' });
-    }
+      const vip = calcVipInfo(user.total_deposited);
+      const afterVip = Math.max(0, Math.round(rawTotal * (100 - vip.discountPct) / 100));
 
-    const newBalance = Number(user.balance) - finalTotal;
-    const userPatch = { balance: newBalance };
-    if (validVoucherRow && voucherDisc > 0) {
-      const prevUsed = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
-      userPatch.used_giftcodes = [...prevUsed, cleanVoucher];
-    }
+      let voucherDisc = 0;
+      let validVoucherRow = null;
+      if (cleanVoucher) {
+        const vRows = await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}&limit=1`);
+        const vGift = vRows && vRows[0];
+        const usedList = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
+        if (vGift && vGift.active && Number(vGift.amount) < 0 && !usedList.includes(cleanVoucher)) {
+          const mUses = Number(vGift.max_uses || 0);
+          const uCount = Number(vGift.used_count || 0);
+          if (mUses === 0 || uCount < mUses) {
+            const absVal = Math.abs(Number(vGift.amount));
+            const pct = absVal >= 1000000 ? Math.floor(absVal / 1000000) : Math.min(100, absVal);
+            const maxD = absVal >= 1000000 ? (absVal % 1000000) * 1000 : 50000;
+            const rawDisc = Math.floor((afterVip * pct) / 100);
+            voucherDisc = Math.min(afterVip, Math.min(rawDisc, maxD));
+            validVoucherRow = vGift;
+          }
+        }
+      }
 
-    const updatedUser = await sbFetch(`users?username=eq.${encodeURIComponent(uname)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(userPatch)
-    });
+      const finalTotal = Math.max(0, afterVip - voucherDisc);
 
-    if (validVoucherRow && voucherDisc > 0) {
-      const nextCount = Number(validVoucherRow.used_count || 0) + 1;
-      const mUses = Number(validVoucherRow.max_uses || 0);
-      await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}`, {
+      if (Number(user.balance || 0) < finalTotal) {
+        return res.status(400).json({ ok: false, error: 'Số dư tài khoản không đủ.' });
+      }
+
+      const newBalance = Number(user.balance) - finalTotal;
+      const userPatch = { balance: newBalance };
+      if (validVoucherRow && voucherDisc > 0) {
+        const prevUsed = Array.isArray(user.used_giftcodes) ? user.used_giftcodes : [];
+        userPatch.used_giftcodes = [...prevUsed, cleanVoucher];
+      }
+
+      const updatedUser = await sbFetch(`users?username=eq.${encodeURIComponent(uname)}`, {
         method: 'PATCH',
+        body: JSON.stringify(userPatch)
+      });
+
+      if (validVoucherRow && voucherDisc > 0) {
+        const nextCount = Number(validVoucherRow.used_count || 0) + 1;
+        const mUses = Number(validVoucherRow.max_uses || 0);
+        await sbFetch(`giftcodes?code=eq.${encodeURIComponent(cleanVoucher)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            used_count: nextCount,
+            active: mUses === 0 || nextCount < mUses
+          })
+        });
+      }
+
+      const finalNote = voucherDisc > 0
+        ? `${note || ''} [Mã ${cleanVoucher}: -${voucherDisc.toLocaleString('vi-VN')}đ]`.trim()
+        : (note || '');
+
+      const orderStatus = targetLink ? 'Đang chạy Buff' : 'Đang xử lý - Chờ Admin giao';
+      await sbFetch('orders', {
+        method: 'POST',
         body: JSON.stringify({
-          used_count: nextCount,
-          active: mUses === 0 || nextCount < mUses
+          order_id: orderId,
+          username: uname,
+          user_rank: vip.role,
+          product_name: productName,
+          variant_name: variantName,
+          qty: Number(qty || 1),
+          total: finalTotal,
+          zalo: zalo || '',
+          target_link: targetLink || '',
+          note: finalNote,
+          status: orderStatus,
+          display_time: createdAt || nowVn()
         })
       });
-    }
 
-    const finalNote = voucherDisc > 0
-      ? `${note || ''} [Mã ${cleanVoucher}: -${voucherDisc.toLocaleString('vi-VN')}đ]`.trim()
-      : (note || '');
-
-    const orderStatus = targetLink ? 'Đang chạy Buff' : 'Đang xử lý - Chờ Admin giao';
-    await sbFetch('orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        order_id: orderId,
-        username: uname,
-        user_rank: vip.role,
-        product_name: productName,
-        variant_name: variantName,
-        qty: Number(qty || 1),
-        total: finalTotal,
-        zalo: zalo || '',
-        target_link: targetLink || '',
-        note: finalNote,
-        status: orderStatus,
-        display_time: createdAt || nowVn()
-      })
-    });
-
-      // Ghi nhận sổ cái biến động số dư
       await sbFetch('transactions', {
         method: 'POST',
         body: JSON.stringify({
