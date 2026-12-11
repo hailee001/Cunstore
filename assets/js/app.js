@@ -273,6 +273,14 @@
       : Number(defaultPrice);
   }
 
+  function isItemOutOfStock(item) {
+    if (!item) return false;
+    if (state.stockOverrides && state.stockOverrides[item.id] !== undefined) {
+      return Boolean(state.stockOverrides[item.id]);
+    }
+    return Boolean(item.outOfStock);
+  }
+
   function syncCurrentUser() {
     const uname = getSessionUsername();
     if (uname && state.db.users[uname]) {
@@ -293,6 +301,9 @@
 
       if (data.priceOverrides) {
         state.priceOverrides = data.priceOverrides;
+      }
+      if (data.stockOverrides) {
+        state.stockOverrides = data.stockOverrides;
       }
       if (data.giftcodes) {
         state.remoteGiftcodes = data.giftcodes;
