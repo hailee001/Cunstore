@@ -318,6 +318,7 @@ export default async function handler(req, res) {
             '• <code>/congtien &lt;username&gt; &lt;số_tiền&gt;</code> — Cộng tiền thủ công',
             '• <code>/trutien &lt;username&gt; &lt;số_tiền&gt;</code> — Trừ tiền thủ công',
             '• <code>/giftcode &lt;MÃ&gt; &lt;số_tiền&gt; [số_lượt]</code> — Tạo Giftcode',
+            '• <code>/taocode &lt;MÃ&gt; &lt;số_phần trăm&gt; [số_lượt]</code> — Tạo Giftcode',
             '• <code>/xoagiftcode &lt;MÃ&gt;</code> — Xóa vĩnh viễn Giftcode',
             '• <code>/resetpass &lt;username&gt; &lt;mk_mới&gt;</code> — Đặt lại mật khẩu khách'
           ].join('\n'),
