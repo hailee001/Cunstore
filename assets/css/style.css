@@ -2199,3 +2199,27 @@ body.dark-theme .cun-puppy-bubble::after,
     padding: 7px 10px;
   }
 }
+@media (max-width: 768px) {
+  /* Thu gọn và đẩy thông báo đơn hàng lên trên thanh điều hướng dưới cùng */
+  .live-order-toast,
+  .social-proof-toast,
+  #liveOrderToast {
+    top: 72px !important;
+    bottom: auto !important;
+    left: 10px !important;
+    right: 10px !important;
+    max-width: calc(100vw - 20px) !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    border-radius: 10px !important;
+    z-index: 900 !important;
+    pointer-events: auto;
+  }
+
+  /* Tự ẩn thông báo khi đang mở popup/modal đặt hàng hoặc đăng nhập */
+  body.modal-open .live-order-toast,
+  body.modal-open .social-proof-toast,
+  body.modal-open #liveOrderToast {
+    display: none !important;
+  }
+}
